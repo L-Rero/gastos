@@ -124,7 +124,7 @@ const mesL = ym => MSL[+ym.slice(5, 7) - 1] + ' de ' + ym.slice(0, 4);
 const ymAdd = (ym, k) => { const n = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + k; return Math.floor(n / 12) + '-' + String(n % 12 + 1).padStart(2, '0'); };
 const txM = ym => S.tx.filter(t => t.date.startsWith(ym) && !t.tr && !hidAcc(t.acc));   // sin traspasos ni cuentas ocultas, como el panel
 const median = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
-const RES_PCT = .15, RES_MIN = 50, RES_REC = 3, NOSUB = 'Sin subcategoría';
+const RES_PCT = .15, RES_MIN = 50, RES_REC = 3, RES_UP = 1.5, RES_X = 2, NOSUB = 'Sin subcategoría';
 const cOf = t => t.cat || 'Sin categoría', sOf = t => t.sub || NOSUB;
 function monthSum(ym) {
   const L = txM(ym), prev = Array.from({ length: 12 }, (_, k) => txM(ymAdd(ym, -1 - k)));
@@ -136,11 +136,16 @@ function monthSum(ym) {
   const G = agg(-1), I = agg(1), sum = A => A.reduce((a, x) => a + x.v, 0);
   // Mediana de cada subcategoría de gasto en los 12 meses anteriores; los meses sin gasto en ella (o sin datos) no cuentan
   G.forEach(c => c.s.forEach(s => { const v = prev.map(P => P.reduce((a, t) => a + (t.amount < 0 && cOf(t) === c.n && sOf(t) === s.n ? -t.amount : 0), 0)).filter(x => x > .005); s.med = median(v); s.nm = v.length; s.hi = s.med != null && s.v > s.med + .005; }));
-  // Recurrentes: el concepto se repite en al menos 3 de los 12 meses anteriores (la Previsión no cuenta: es orientativa)
-  const seen = prev.map(P => new Set(P.filter(t => t.amount < 0).map(t => norm(t.concept))));
-  const rec = t => seen.filter(s => s.has(norm(t.concept))).length >= RES_REC;
-  const nr = L.filter(t => t.amount < 0 && !rec(t)), tn = nr.reduce((a, t) => a - t.amount, 0), lim = Math.max(RES_MIN, tn * RES_PCT);
-  const exc = nr.filter(t => -t.amount >= lim).sort((a, b) => a.amount - b.amount);
+  // Recurrentes: el concepto se repite en al menos 3 de los 12 meses anteriores y el importe es el de siempre
+  // (hasta 1,5 veces su mediana). Un cargo de 450 € con un concepto que suele ser de 45 € no es recurrente. La Previsión no cuenta: es orientativa.
+  const hist = {};
+  prev.forEach(P => P.forEach(t => { if (t.amount >= 0) return; const h = hist[norm(t.concept)] = hist[norm(t.concept)] || { m: new Set(), v: [] }; h.m.add(t.date.slice(0, 7)); h.v.push(-t.amount); }));
+  const rec = t => { const h = hist[norm(t.concept)]; return !!h && h.m.size >= RES_REC && -t.amount <= median(h.v) * RES_UP + .005; };
+  // Excepcional: cargo no recurrente de RES_MIN € o más que supera el 15 % del gasto no recurrente del mes,
+  // o que por sí solo duplica (o más) lo que se gasta normalmente en todo el mes en su subcategoría (su mediana)
+  const smed = {}; G.forEach(c => c.s.forEach(s => smed[c.n + '|' + s.n] = s.med));
+  const nr = L.filter(t => t.amount < 0 && !rec(t)), tn = nr.reduce((a, t) => a - t.amount, 0), lim = tn * RES_PCT;
+  const exc = nr.filter(t => { const v = -t.amount, md = smed[cOf(t) + '|' + sOf(t)]; return v >= RES_MIN && (v >= lim || (md != null && v >= md * RES_X - .005)); }).sort((a, b) => a.amount - b.amount);
   return { ym, G, I, tg: sum(G), ti: sum(I), tn, lim, exc, pm: prev.filter(P => P.length).length };
 }
 /* Mes para el que ofrecer el resumen: el último mes ya terminado con movimientos, si aún no tiene resumen
