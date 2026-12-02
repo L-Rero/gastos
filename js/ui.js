@@ -103,31 +103,24 @@ function vPanel() {
   mk('c3', { type: 'line', data: { labels: MS.slice(fm), datasets: g.map(c => ({ label: c.n, data: r.slice(fm).map(m => (m.i || m.g) ? (m.c[c.n] || 0) : null), borderColor: color(c.n), backgroundColor: gr(color(c.n), .22), fill: true, spanGaps: true })) } });
   const cd = g.map(c => [c.n, r.reduce((a, m) => a + (m.c[c.n] || 0), 0)]).filter(x => x[1] > 0), ct = cd.reduce((a, x) => a + x[1], 0), pc4 = v => (v / ct * 100).toFixed(1).replace('.', ',') + ' %', css = getComputedStyle(document.documentElement);
   mk('c4', { type: 'doughnut', data: { labels: cd.map(x => x[0] + ' · ' + pc4(x[1])), datasets: [{ data: cd.map(x => x[1]), cols: cd.map(x => color(x[0])), backgroundColor: c => cd[c.dataIndex] ? dg(color(cd[c.dataIndex][0]))(c) : '#888', borderColor: css.getPropertyValue('--sf').trim(), borderWidth: 3, borderRadius: 8, spacing: 2, hoverOffset: 6 }] }, tcb: c => ' ' + eur(c.parsed) + ' (' + pc4(c.parsed) + ')', options: { cutout: '66%' }, plugins: [{ id: 'pct', afterDatasetsDraw(ch) { const a = ch.getDatasetMeta(0).data, d = ch.data.datasets[0].data, t = d.reduce((x, y) => x + y, 0), x = ch.ctx, A = ch.chartArea, F = css.getPropertyValue('--f').trim(), cx = (A.left + A.right) / 2, cy = (A.top + A.bottom) / 2; x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = '600 11px ' + F; a.forEach((e, i) => { if (d[i] / t < .05) return; const p = e.tooltipPosition(); x.fillText(Math.round(d[i] / t * 100) + ' %', p.x, p.y); }); x.fillStyle = css.getPropertyValue('--mu').trim(); x.font = '500 12px ' + F; x.fillText('Gastos del año', cx, cy - 13); x.fillStyle = css.getPropertyValue('--ink').trim(); x.font = '700 22px ' + F; x.fillText(eur(t), cx, cy + 10); x.restore(); } }] });
-  // Ahorro real (patrimonio a fin de cada mes) frente a la previsión
-  // Empieza el día 1 del mes del primer movimiento del año (antes no hay datos) y las dos líneas salen del mismo saldo.
+  // Ahorro real (patrimonio a fin de cada mes) frente a la previsión.
+  // Empieza cuando se empezó a usar la app (el saldo base más antiguo de las cuentas); en años anteriores, en el primer mes con movimientos.
+  // El primer año, las dos líneas salen del mismo saldo; la previsión suma cada mes el ahorro previsto (ingresos previstos − gastos previstos).
   const finMes = m => Y + '-' + pad2(m + 1) + '-31', known = me => me >= base() && S.acc.length;
+  const { d0, y: y0, m: m0 } = appStart(), f = Y === y0 ? m0 : Y > y0 ? 0 : fm;
   // Los traspasos no mueven el ahorro: se descuentan los que entran o salen de las cuentas del panel (p. ej. hacia una cuenta oculta)
   const trc = me => S.tx.reduce((x, t) => x + (t.tr && t.date >= Y + '-01-01' && t.date <= me && ownAcc(t.acc) && !hidAcc(t.acc) ? t.amount : 0), 0);
   const wl = me => wealthAt(me) - trc(me);
-  let rc = openY(Y); for (let m = 0; m < fm; m++) rc += r[m].i - r[m].g;
-  const ini = fm > 0 && known(finMes(fm - 1)) ? wl(finMes(fm - 1)) : rc; let pc = ini; const pl = [ini], rl = [ini];
-  for (let m = fm; m < 12; m++) {
+  let rc = openY(Y); for (let m = 0; m < f; m++) rc += r[m].i - r[m].g;
+  const ini = f > 0 && known(finMes(f - 1)) ? wl(finMes(f - 1)) : Y === y0 && S.acc.length ? wl(d0) : rc; let pc = Y > y0 ? prevY(Y - 1) : ini; const pl = [pc], rl = [ini];   // en los años siguientes, la previsión sigue desde la de diciembre del año anterior
+  for (let m = f; m < 12; m++) {
     const p = pm(Y, m); pc += p.i - p.g; pl.push(pc); rc += r[m].i - r[m].g;
     const past = Y < Y0 || (Y === Y0 && m <= cm);
     rl.push(!past ? null : known(finMes(m)) ? wl(finMes(m)) : rc);
   }
-  // Año en curso: proyección desde el último dato real con lo que falta según la previsión (mismo cálculo que la gráfica a largo plazo)
-  const ds5 = [{ label: 'Ahorro real', data: rl, borderColor: '#0A84FF', backgroundColor: gr('#0A84FF'), fill: true }, { label: 'Previsión', data: pl, borderColor: '#FF9F0A', borderDash: [6, 5] }];
-  if (Y === Y0) {
-    const lm = r.reduce((a, m, k) => m.i || m.g ? k : a, -1), part = lm >= 0 && lm >= cm, pj = rl.map(() => null), at = j => { for (let k = j; k >= 0; k--) if (rl[k] != null) return rl[k]; return ini; };
-    let j = Math.max(0, (part ? lm - 1 : lm) - fm + 1), v = at(j); pj[j] = v;
-    if (part) { const p = pm(Y, lm), q = r[lm]; j++; v = at(j) + Math.max(0, p.i - q.i) - Math.max(0, p.g - q.g); pj[j] = v; }
-    for (let m = j + fm; m < 12; m++) { const p = pm(Y, m); v += p.i - p.g; pj[m - fm + 1] = v; }
-    if (pj.filter(x => x != null).length > 1) ds5.push({ label: 'Proyección', data: pj, borderColor: '#5E5CE6', borderDash: [2, 4] });
-  }
-  mk('c5', { type: 'line', data: { labels: ['1 ' + MS[fm].toLowerCase()].concat(MS.slice(fm)), datasets: ds5 } });
+  mk('c5', { type: 'line', data: { labels: ['1 ' + MS[f].toLowerCase()].concat(MS.slice(f)), datasets: [{ label: 'Ahorro real', data: rl, borderColor: '#0A84FF', backgroundColor: gr('#0A84FF'), fill: true }, { label: 'Previsión', data: pl, borderColor: '#FF9F0A', borderDash: [6, 5] }] } });
   const y1 = Math.min(...ys), yy = Array.from({ length: Y0 + H - y1 }, (_, k) => y1 + k), rcl = y => y > Y0 ? null : y === Y0 ? cur() : openY(y + 1);
-  mk('c6', { type: 'line', data: { labels: yy, datasets: [{ label: 'Ahorro real', data: yy.map(rcl), borderColor: '#30D158', backgroundColor: gr('#30D158'), fill: true }, { label: 'Previsión', data: yy.map(y => y < Y0 ? null : closeY(y)), borderColor: '#5E5CE6', backgroundColor: gr('#5E5CE6', .3), fill: true, borderDash: [6, 5] }] } });
+  mk('c6', { type: 'line', data: { labels: yy, datasets: [{ label: 'Ahorro real', data: yy.map(rcl), borderColor: '#30D158', backgroundColor: gr('#30D158'), fill: true }, { label: 'Previsión', data: yy.map(prevY), borderColor: '#5E5CE6', backgroundColor: gr('#5E5CE6', .3), fill: true, borderDash: [6, 5] }] } });
 }
 
 /* ───── Movimientos ───── */

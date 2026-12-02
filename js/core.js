@@ -106,6 +106,15 @@ function restY() {
   return x;
 }
 function closeY(y) { if (y < Y0) return openY(y + 1); if (y === Y0) return cur() + restY(); return closeY(y - 1) + pnet(y); }
+/* Cuándo se empezó a usar la app: el saldo base más antiguo de las cuentas (d0) y el mes siguiente (y, m) */
+function appStart() { const d0 = S.acc.map(accFrom).filter(Boolean).sort()[0] || base(), n = new Date(Date.parse(d0) + 864e5).toISOString().slice(0, 7); return { d0, y: +n.slice(0, 4), m: +n.slice(5, 7) - 1 }; }
+/* Previsión acumulada a fin del año y: parte del saldo con el que se empezó a usar la app y suma cada mes
+ * el ahorro previsto (ingresos previstos − gastos previstos). Antes de empezar a usar la app no hay previsión. */
+function prevY(y) {
+  const a = appStart(); if (y < a.y) return null;
+  let v = wealthAt(a.d0); for (let k = a.y; k <= y; k++) for (let m = k === a.y ? a.m : 0; m < 12; m++) { const p = pm(k, m); v += p.i - p.g; }
+  return v;
+}
 function openY(y) { if (y === Y0) return cur() - rnet(y); if (y > Y0) return closeY(y - 1); return openY(y + 1) - rnet(y); }
 const ryrs = () => [...new Set(S.tx.filter(t => !t.tr && !hidAcc(t.acc)).map(t => +t.date.slice(0,4)))].sort((a, b) => a - b);
 
