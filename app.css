@@ -95,7 +95,7 @@ input::placeholder,textarea::placeholder{color:var(--mu)}
 .cpsw{display:grid;margin-top:10px;padding-top:10px;border-top:1px solid var(--ln)}.cpsw .cpr{margin:0;padding:0;border:0}
 
 /* ===== app instalable ===== */
-html,body{overscroll-behavior-y:none}
+html,body{overscroll-behavior-y:auto}
 body{-webkit-tap-highlight-color:transparent}
 .top{justify-content:space-between;gap:12px}
 #ttl{font-size:28px;font-weight:700;letter-spacing:-.03em;margin:0}
@@ -264,3 +264,8 @@ details.adv{margin:4px 0 8px}details.adv summary{color:var(--ac);font-weight:600
 .mva{flex:none}.mvs .cpk{min-width:0;max-width:100%}.mvs .cpb{max-width:100%;min-width:0}.mvs .pl{max-width:100%;overflow:hidden;text-overflow:ellipsis;display:block}
 .fgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr))}.fgrid.man{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr))}.ped>.fld{margin-top:12px}
 .bk:not(.on){border:0;padding-top:0}
+/* 1.0: ventanas con el fondo fijo, rebote de goma y botones siempre visibles */
+body.mdo{position:fixed;left:0;right:0;overflow:hidden}
+.md{overscroll-behavior:contain;will-change:transform}.cpp,.tw{overscroll-behavior:contain}
+.mdf{position:sticky;bottom:-20px;z-index:3;margin:16px -20px -20px!important;padding:12px 20px 20px;background:var(--sf);border-top:1px solid var(--ln)}
+.rsm ul.dots{list-style:disc;margin:4px 0 2px;padding-left:20px}.rsm ul.dots li{margin:3px 0}

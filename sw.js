@@ -1,6 +1,6 @@
 /* Service worker: guarda la app para que abra sin conexión. Nunca guarda datos del usuario
  * (las llamadas a Supabase no pasan por la caché). Cambia VERSION al publicar cambios. */
-const VERSION = 'gastos-1.0';
+const VERSION = 'gastos-1.0-r2';
 const ASSETS = ['./', 'index.html', 'app.css', 'config.js', 'manifest.webmanifest',
   'js/version.js', 'js/crypto.js', 'js/common.js', 'js/core.js', 'js/sync.js', 'js/pdfparse.js', 'js/xlsparse.js', 'js/ui.js', 'js/setup.js',
   'vendor/chart.umd.min.js', 'vendor/supabase.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js',

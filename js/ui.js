@@ -127,7 +127,7 @@ function pnDraw() {
   <h4 class="mh">Indicadores</h4><div class="lst">${KPIS.map(([k, l]) => `<label class="swr"><span class="lt"><b>${l}</b></span>${sw(P.kpi.includes(k), `pnSet(P=>P.kpi=this.checked?KPIS.map(x=>x[0]).filter(x=>x==='${k}'||P.kpi.includes(x)):P.kpi.filter(x=>x!=='${k}'))`)}</label>`).join('')}</div>
   <h4 class="mh">Gráficos</h4><div class="lst">${P.ch.map((c, i) => `<div class="pcr${c.on ? '' : ' off'}"><div class="row" style="margin:0">${sw(c.on, `pnSet(P=>P.ch[${i}].on=this.checked?1:0)`)}<b class="pct">${CHS[c.id]}</b><span class="pmv"><button class="ic" aria-label="Subir" ${i ? '' : 'disabled'} onclick="pnSet(P=>P.ch.splice(${i - 1},0,P.ch.splice(${i},1)[0]))">${ICO.upc}</button><button class="ic" aria-label="Bajar" ${i < P.ch.length - 1 ? '' : 'disabled'} onclick="pnSet(P=>P.ch.splice(${i + 1},0,P.ch.splice(${i},1)[0]))">${ICO.dnc}</button></span></div>
   ${c.on ? `<div class="row pco"><div class="seg sm">${[[12, 'Ancho completo'], [6, 'Mitad']].map(([w, l]) => `<button class="${(c.w === 12) === (w === 12) ? 'on' : ''}" onclick="pnSet(P=>P.ch[${i}].w=${w})">${l}</button>`).join('')}</div>${c.id === 'c1' || c.id === 'c2' ? `<div class="seg sm">${[['bar', 'Barras'], ['line', 'Líneas']].map(([t, l]) => `<button class="${(c.t || 'bar') === t ? 'on' : ''}" onclick="pnSet(P=>P.ch[${i}].t='${t}')">${l}</button>`).join('')}</div>` : ''}</div>` : ''}</div>`).join('')}</div>
-  <div class="bar end" style="margin-top:16px"><button class="bt g" style="margin-right:auto" onclick="delete PREF.panel;prefSave();render();pnDraw()">Restablecer</button><button class="bt" onclick="closeModal()">Listo</button></div>`;
+  <div class="bar end mdf"><button class="bt g" style="margin-right:auto" onclick="delete PREF.panel;prefSave();render();pnDraw()">Restablecer</button><button class="bt" onclick="closeModal()">Listo</button></div>`;
 }
 function vPanel() {
   const r = real(Y), I = r.reduce((a, m) => a + m.i, 0), G = r.reduce((a, m) => a + m.g, 0);
@@ -455,7 +455,7 @@ function plNew() {
   <span class="phw" data-ph="Fecha inicial"><input id="ps" type="month" required aria-label="Fecha inicial" onchange="pdHint()"></span>
   <span class="phw" data-ph="Fecha final (opcional)"><input id="pe" type="month" required aria-label="Fecha final" onchange="pdHint()"></span>
   <span class="am full"><input id="pi" type="number" inputmode="decimal" step="0.1" placeholder="Subida anual (opcional)" aria-label="Subida anual"><span>%</span></span></div>
-  <p class="hint" id="pdh"></p><div class="bar end"><button class="bt g" onclick="closeModal()">Cancelar</button><button class="bt" onclick="addPl()">Añadir</button></div>`);
+  <p class="hint" id="pdh"></p><div class="bar end mdf"><button class="bt g" onclick="closeModal()">Cancelar</button><button class="bt" onclick="addPl()">Añadir</button></div>`);
 }
 function pdHint() { const v = id => $('#' + id).value, e = $('#pdh'); if (!e) return; if (v('pq') !== 'd') { e.textContent = ''; return; } const a = +v('pa2'); if (!v('ps') || !v('pe') || v('pe') < v('ps') || !a) { e.textContent = 'Indica el importe total y los meses de inicio y fin: se repartirá a partes iguales mes a mes.'; return; } const n = nm({ start: v('ps'), end: v('pe') }); e.textContent = eur(a) + ' en total entre ' + v('ps').replace('-', '/') + ' y ' + v('pe').replace('-', '/') + ' → ' + n + ' meses de ' + eur2(a / n); }
 function addPl() {
@@ -513,11 +513,11 @@ function resHtml(ym) {
   const top = []; R.G.forEach(c => c.s.forEach(s => top.push({ c: c.n, s }))); top.sort((a, b) => b.s.v - a.s.v);
   const ex = new Set(R.exc.map(t => t.id)), txl = L => L.map(t => `${esc(t.concept)} <b>${eur(-t.amount)}</b> <small>(${fd(t)}${R.why[t.id] ? ' · ' + esc(R.why[t.id]) : ''})</small>`).join(', ');
   const nm = s => (s.c + (s.s.n === NOSUB ? '' : ' › ' + s.s.n));
-  const lines = hi.map(h => { const e = h.s.tx.filter(t => ex.has(t.id)); return `<li><b>${esc(nm(h))}</b>: ${eur(h.s.v)} frente a una media de ${eur(h.s.avg)} (+${eur(h.s.v - h.s.avg)}). ${e.length ? 'Lo explica' + (e.length > 1 ? 'n' : '') + ': ' + txl(e) + '.' : 'No hay un cargo excepcional: la subida viene de varios gastos.'}</li>`; });
+  const lines = hi.map(h => { const e = h.s.tx.filter(t => ex.has(t.id)); return `<li><b>${esc(nm(h))}</b>: ${eur(h.s.v)} frente a una media de ${eur(h.s.avg)} (+${eur(h.s.v - h.s.avg)}). ${e.length > 1 ? 'Lo explican:<ul class="dots">' + e.map(t => '<li>' + txl([t]) + '</li>').join('') + '</ul>' : e.length ? 'Lo explica: ' + txl(e) + '.' : 'No hay un cargo excepcional: la subida viene de varios gastos.'}</li>`; });
   const inHi = new Set(hi.flatMap(h => h.s.tx.map(t => t.id))), other = R.exc.filter(t => !inHi.has(t.id));
   return `<div class="rsm"><div class="rsk"><div><span>Ingresos</span><b class="ps">${eur(R.ti)}</b></div><div><span>Gastos</span><b class="ng">${eur(R.tg)}</b></div><div><span>Ahorro</span><b>${eur(R.ti - R.tg)}</b></div></div>
 ${top.length ? `<h4>Dónde se ha gastado más</h4><ol>${top.slice(0, 3).map(t => `<li>${esc(nm(t))}: <b>${eur(t.s.v)}</b> <small>(${pc(t.s.v, R.tg)} del gasto)</small></li>`).join('')}</ol>` : ''}
-<h4>Gastos excepcionales</h4>${lines.length || other.length ? `${lines.length ? `<ul>${lines.join('')}</ul>` : '<p class="st">Ninguna subcategoría supera su media.</p>'}${other.length ? `<p>${lines.length ? 'Otros cargos excepcionales' : 'Cargos excepcionales'}: ${other.map(t => txl([t]) + ` <small>· ${esc(cOf(t) + (t.sub ? ' › ' + t.sub : ''))}</small>`).join('; ')}.</p>` : ''}` : '<p class="st">Nada fuera de lo normal este mes.</p>'}
+<h4>Gastos excepcionales</h4>${lines.length || other.length ? `${lines.length ? `<ul>${lines.join('')}</ul>` : '<p class="st">Ninguna subcategoría supera su media.</p>'}${other.length ? `<p style="margin-bottom:0">${lines.length ? 'Otros cargos excepcionales' : 'Cargos excepcionales'}:</p><ul class="dots">${other.map(t => '<li>' + txl([t]) + ` <small>· ${esc(cOf(t) + (t.sub ? ' › ' + t.sub : ''))}</small></li>`).join('')}</ul>` : ''}` : '<p class="st">Nada fuera de lo normal este mes.</p>'}
 ${R.G.length ? `<h4>Gastos por categoría</h4><div class="tw">${tab(R.G, R.tg, 1)}</div>` : ''}${R.I.length ? `<h4>Ingresos por categoría</h4><div class="tw">${tab(R.I, R.ti, 0)}</div>` : ''}
 <p class="st"><span class="ng">En rojo</span>: subcategorías que superan en más de un ${Math.round(RES_MG * 100)} % su media mensual ${R.refL} (${R.pm ? R.pm + ' mes' + (R.pm === 1 ? '' : 'es') + ' con datos' : 'aún no hay meses anteriores'}; en cada subcategoría solo cuentan los meses con gasto en ella). Si el año anterior tiene menos de ${RES_YM} meses con datos, se usan los 12 meses anteriores. Excepcional: cargo no recurrente de ${RES_MIN} € o más que supera el ${RES_PCT * 100} % del gasto no recurrente del mes (${eur(R.tn)}) o que, él solo, ${RES_X === 2 ? 'duplica' : 'multiplica por ' + RES_X} o más la media mensual de su subcategoría, o que es ${RES_T} veces o más el importe medio de los demás cargos de su subcategoría. Recurrente: concepto que se repite en ${RES_REC} o más de los 12 meses anteriores con un importe parecido (hasta ${String(RES_UP).replace('.', ',')} veces el habitual).</p></div>`;
 }
@@ -563,7 +563,7 @@ function accEd(id) {
   <details class="adv"${resv(a) ? ' open' : ''}><summary>Dinero que ya cuentas en otra cuenta</summary>
   <p class="hint">A veces el banco muestra en esta cuenta un dinero que tú llevas apuntado en otra cuenta de la app (por ejemplo, una hucha o unos ahorros que controlas aparte). Escribe aquí esa cantidad: se restará del saldo de los extractos de esta cuenta para no contar ese dinero dos veces. Si no es tu caso, déjalo vacío.</p>
   <label class="fld"><span>Cantidad</span><span class="am"><input id="ear" type="number" inputmode="decimal" step="0.01" min="0" value="${resv(a) || ''}" placeholder="0,00"><span>€</span></span></label></details>
-  <div class="bar end">${id ? `<button class="bt d" style="margin-right:auto" onclick="accDel('${id}',${n})">Eliminar</button>` : ''}<button class="bt g" onclick="closeModal()">Cancelar</button><button class="bt" onclick="accOk('${id}')">Guardar</button></div>`);
+  <div class="bar end mdf">${id ? `<button class="bt d" style="margin-right:auto" onclick="accDel('${id}',${n})">Eliminar</button>` : ''}<button class="bt g" onclick="closeModal()">Cancelar</button><button class="bt" onclick="accOk('${id}')">Guardar</button></div>`);
 }
 function accOk(id) {
   const name = $('#ean').value.trim(); if (!name) return toast('Pon un nombre a la cuenta');
@@ -620,12 +620,16 @@ async function rulesForget() {
 /* Notas de la versión: se muestran solas la primera vez que se abre la app tras actualizarla */
 function showNotes(all) {
   const L = all ? NOTES : NOTES.slice(0, 1), fd = d => new Date(d + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-  modal(`<div class="vnt">${all ? '<h3>Notas de la versión</h3>' : `<span class="vnb">${ICO.spark}</span><h3>Novedades de la versión ${APP_V}</h3>`}${L.map(n => `<div class="vn">${all ? `<p class="vnh"><b>Versión ${n.v}</b><small>${fd(n.d)}</small></p>` : ''}<ul>${n.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div><div class="bar end"><button class="bt" onclick="closeModal()">Entendido</button></div>`);
+  modal(`<div class="vnt">${all ? '<h3>Notas de la versión</h3>' : `<span class="vnb">${ICO.spark}</span><h3>Novedades de la versión ${APP_V}</h3>`}${L.map(n => `<div class="vn">${all ? `<p class="vnh"><b>Versión ${n.v}</b><small>${fd(n.d)}</small></p>` : ''}<ul>${n.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div><div class="bar end mdf"><button class="bt" onclick="notesOk()">Entendido</button></div>`, all ? null : notesSeen);
 }
+/* Las novedades solo se dan por vistas al cerrarlas («Entendido» o tocando fuera). Antes se marcaban al mostrarlas y,
+ * como el service worker recarga la app al instalar la versión nueva, la ventana desaparecía nada más abrirse. */
+const notesSeen = () => { PREF.seenN = APP_V; prefSave(); };
+function notesOk() { if ($('.vnb')) notesSeen(); closeModal(); }
 function checkNotes() {
-  if (PREF.seenV === APP_V) return;
+  if (PREF.seenN === APP_V || ($('#mdw') && $('.vnb'))) return;
   const used = S.tx.length || S.acc.length || S.plan.length || S.nts.length;   // quien estrena la app no ha «actualizado»
-  PREF.seenV = APP_V; prefSave(); if (used) showNotes();
+  if (used) showNotes(); else notesSeen();
 }
 function saveCat() {
   const pend = $('#nc') && $('#nc').value.trim(), pt = ($('#nct') && $('#nct').value) || 'g'; if (pend) { const ii = EC.findIndex(c => c.t === 'i'); EC.splice(pt === 'g' && ii >= 0 ? ii : EC.length, 0, { o: null, n: pend, t: pt, col: COL[EC.length % COL.length], s: [] }); }

@@ -23,9 +23,34 @@ function modal(html, onClose) {
   closeModal(); const w = document.createElement('div'); w.className = 'mdw'; w.id = 'mdw';
   w.innerHTML = `<div class="md" role="dialog" aria-modal="true">${html}</div>`;
   w.addEventListener('mousedown', e => { if (e.target === w) { closeModal(); onClose && onClose(); } });
-  document.body.appendChild(w); const f = w.querySelector('input,textarea,button'); if (f) setTimeout(() => f.focus(), 30); return w;
+  document.body.appendChild(w); lockBg(true); rubber(w);
+  const f = w.querySelector('input,textarea,button'); if (f) setTimeout(() => f.focus({ preventScroll: true }), 30); return w;
 }
-const closeModal = () => { const w = $('#mdw'); if (w) w.remove(); };
+const closeModal = () => { const w = $('#mdw'); if (w) w.remove(); lockBg(false); };
+/* Con una ventana abierta, el fondo no se desliza (iOS ignora overflow:hidden, así que se fija el body y se recuerda la posición) */
+function lockBg(on) {
+  const b = document.body;
+  if (on && !b.classList.contains('mdo')) { const y = window.scrollY; b.dataset.sy = y; b.classList.add('mdo'); b.style.top = -y + 'px'; }
+  else if (!on && b.classList.contains('mdo')) { const y = +b.dataset.sy || 0; b.classList.remove('mdo'); b.style.top = ''; window.scrollTo(0, y); }
+}
+/* Efecto rebote de goma en las ventanas: al deslizar más allá del principio o del final, la ventana se estira y vuelve */
+function rubber(w) {
+  const md = w.querySelector('.md'); let y0 = null, d = 0;
+  const end = () => { if (y0 == null) return; y0 = null; if (d) { md.style.transition = 'transform .45s cubic-bezier(.2,.9,.3,1.2)'; md.style.transform = ''; d = 0; } };
+  w.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; y0 = e.touches[0].clientY; d = 0; md.style.transition = ''; }, { passive: true });
+  w.addEventListener('touchmove', e => {
+    if (y0 == null || e.touches.length !== 1) return;
+    const sc = md.contains(e.target) ? (e.target.closest('.md, [data-scroll]') || md) : null, dy = e.touches[0].clientY - y0;
+    const top = !sc || sc.scrollTop <= 0, bot = !sc || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1;
+    if ((dy > 0 && top) || (dy < 0 && bot) || d) {
+      if (e.cancelable) e.preventDefault();
+      if (!d && sc) y0 = e.touches[0].clientY - (dy > 0 ? 1 : -1);   // empieza a estirar desde el borde, no desde donde empezó el gesto
+      const r = e.touches[0].clientY - y0; d = r; md.style.transform = 'translateY(' + (Math.sign(r) * Math.min(90, Math.sqrt(Math.abs(r)) * 6)).toFixed(1) + 'px)';
+      if ((r > 0 && !top) || (r < 0 && !bot)) { d = 0; md.style.transform = ''; }
+    }
+  }, { passive: false });
+  w.addEventListener('touchend', end); w.addEventListener('touchcancel', end);
+}
 function askText(title, o) {
   o = o || {};
   return new Promise(res => {
