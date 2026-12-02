@@ -106,14 +106,26 @@ function vPanel() {
   // Ahorro real (patrimonio a fin de cada mes) frente a la previsión
   // Empieza el día 1 del mes del primer movimiento del año (antes no hay datos) y las dos líneas salen del mismo saldo.
   const finMes = m => Y + '-' + pad2(m + 1) + '-31', known = me => me >= base() && S.acc.length;
+  // Los traspasos no mueven el ahorro: se descuentan los que entran o salen de las cuentas del panel (p. ej. hacia una cuenta oculta)
+  const trc = me => S.tx.reduce((x, t) => x + (t.tr && t.date >= Y + '-01-01' && t.date <= me && ownAcc(t.acc) && !hidAcc(t.acc) ? t.amount : 0), 0);
+  const wl = me => wealthAt(me) - trc(me);
   let rc = openY(Y); for (let m = 0; m < fm; m++) rc += r[m].i - r[m].g;
-  const ini = fm > 0 && known(finMes(fm - 1)) ? wealthAt(finMes(fm - 1)) : rc; let pc = ini; const pl = [ini], rl = [ini];
+  const ini = fm > 0 && known(finMes(fm - 1)) ? wl(finMes(fm - 1)) : rc; let pc = ini; const pl = [ini], rl = [ini];
   for (let m = fm; m < 12; m++) {
     const p = pm(Y, m); pc += p.i - p.g; pl.push(pc); rc += r[m].i - r[m].g;
     const past = Y < Y0 || (Y === Y0 && m <= cm);
-    rl.push(!past ? null : known(finMes(m)) ? wealthAt(finMes(m)) : rc);
+    rl.push(!past ? null : known(finMes(m)) ? wl(finMes(m)) : rc);
   }
-  mk('c5', { type: 'line', data: { labels: ['1 ' + MS[fm].toLowerCase()].concat(MS.slice(fm)), datasets: [{ label: 'Ahorro real', data: rl, borderColor: '#0A84FF', backgroundColor: gr('#0A84FF'), fill: true }, { label: 'Previsión', data: pl, borderColor: '#FF9F0A', borderDash: [6, 5] }] } });
+  // Año en curso: proyección desde el último dato real con lo que falta según la previsión (mismo cálculo que la gráfica a largo plazo)
+  const ds5 = [{ label: 'Ahorro real', data: rl, borderColor: '#0A84FF', backgroundColor: gr('#0A84FF'), fill: true }, { label: 'Previsión', data: pl, borderColor: '#FF9F0A', borderDash: [6, 5] }];
+  if (Y === Y0) {
+    const lm = r.reduce((a, m, k) => m.i || m.g ? k : a, -1), part = lm >= 0 && lm >= cm, pj = rl.map(() => null), at = j => { for (let k = j; k >= 0; k--) if (rl[k] != null) return rl[k]; return ini; };
+    let j = Math.max(0, (part ? lm - 1 : lm) - fm + 1), v = at(j); pj[j] = v;
+    if (part) { const p = pm(Y, lm), q = r[lm]; j++; v = at(j) + Math.max(0, p.i - q.i) - Math.max(0, p.g - q.g); pj[j] = v; }
+    for (let m = j + fm; m < 12; m++) { const p = pm(Y, m); v += p.i - p.g; pj[m - fm + 1] = v; }
+    if (pj.filter(x => x != null).length > 1) ds5.push({ label: 'Proyección', data: pj, borderColor: '#5E5CE6', borderDash: [2, 4] });
+  }
+  mk('c5', { type: 'line', data: { labels: ['1 ' + MS[fm].toLowerCase()].concat(MS.slice(fm)), datasets: ds5 } });
   const y1 = Math.min(...ys), yy = Array.from({ length: Y0 + H - y1 }, (_, k) => y1 + k), rcl = y => y > Y0 ? null : y === Y0 ? cur() : openY(y + 1);
   mk('c6', { type: 'line', data: { labels: yy, datasets: [{ label: 'Ahorro real', data: yy.map(rcl), borderColor: '#30D158', backgroundColor: gr('#30D158'), fill: true }, { label: 'Previsión', data: yy.map(y => y < Y0 ? null : closeY(y)), borderColor: '#5E5CE6', backgroundColor: gr('#5E5CE6', .3), fill: true, borderDash: [6, 5] }] } });
 }
@@ -122,27 +134,52 @@ function vPanel() {
 let TF = '', D1 = '', D2 = '', CF = '', AF = '', EM = 0, SELS = new Set(), BC = '|', TXD = null, LV = [];
 function vMov() {
   EM = 0; SELS.clear();
-  M().innerHTML = `<div class="cd"><div class="bar"><select onchange="TF=this.value;lst()"><option value="">Ingresos y gastos</option><option value="i"${TF === 'i' ? ' selected' : ''}>Solo ingresos</option><option value="g"${TF === 'g' ? ' selected' : ''}>Solo gastos</option></select><label class="st">Desde <input type="date" value="${D1}" onchange="D1=this.value;lst()"></label><label class="st">Hasta <input type="date" value="${D2}" onchange="D2=this.value;lst()"></label></div>
-<div class="bar">${cpick('cf', CF, 0, { only: 1, blank: 'Todas las categorías', onch: 'CF=this.value;lst()' })}<select onchange="AF=this.value;lst()"><option value="">Todas las cuentas</option>${S.acc.map(a => `<option value="${a.id}"${AF === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select><input type="search" placeholder="Buscar concepto o comentario" value="${esc(Q)}" oninput="Q=this.value;lst()"><button class="bt g" onclick="TF=D1=D2=CF=AF=Q='';vMov()">Limpiar filtros</button></div><div id="ls"></div></div>`;
+  M().innerHTML = `<div class="cd"><div class="bar"><select onchange="TF=this.value;lst()"><option value="">Ingresos y gastos</option><option value="i"${TF === 'i' ? ' selected' : ''}>Solo ingresos</option><option value="g"${TF === 'g' ? ' selected' : ''}>Solo gastos</option><option value="t"${TF === 't' ? ' selected' : ''}>Solo traspasos</option><option value="a"${TF === 'a' ? ' selected' : ''}>Todo, con traspasos</option></select><label class="st">Desde <input type="date" value="${D1}" onchange="D1=this.value;lst()"></label><label class="st">Hasta <input type="date" value="${D2}" onchange="D2=this.value;lst()"></label></div>
+<div class="bar">${cpick('cf', CF, 0, { only: 1, blank: 'Todas las categorías', onch: 'CF=this.value;lst()' })}<select onchange="AF=this.value;lst()"><option value="">Todas las cuentas</option>${S.acc.map(a => `<option value="${a.id}"${AF === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select><input type="search" placeholder="Buscar concepto o comentario" value="${esc(Q)}" oninput="Q=this.value;lst()"><button class="bt g" onclick="TF=D1=D2=CF=AF=Q='';vMov()">Limpiar filtros</button><button class="bt g" title="Busca movimientos entre vuestras propias cuentas que aún cuentan como gasto o ingreso" onclick="trScan()">⇄ Detectar traspasos</button></div><div id="ls"></div></div>`;
   lst();
 }
 function lst() {
   const q = Q.toLowerCase(), rg = D1 || D2;
-  const L = S.tx.filter(t => (rg ? (!D1 || t.date >= D1) && (!D2 || t.date <= D2) : t.date.startsWith(String(Y))) && (!TF || (TF === 'i') === (t.amount > 0)) && (!CF || t.cat === CF) && (!AF || t.acc === AF) && (!q || (t.concept + ' ' + (t.note || '')).toLowerCase().includes(q))).sort((a, b) => b.date.localeCompare(a.date));
-  const I = L.reduce((a, t) => a + (t.amount > 0 && !t.tr ? t.amount : 0), 0), G = L.reduce((a, t) => a - (t.amount < 0 && !t.tr ? t.amount : 0), 0), nt = L.filter(t => t.tr).length;
+  const F = t => (rg ? (!D1 || t.date >= D1) && (!D2 || t.date <= D2) : t.date.startsWith(String(Y))) && (!CF || t.cat === CF) && (!AF || t.acc === AF) && (!q || (t.concept + ' ' + (t.note || '')).toLowerCase().includes(q));
+  const sg = t => !TF || TF === 'a' || TF === 't' || (TF === 'i') === (t.amount > 0);
+  // Los traspasos entre cuentas propias no son gastos ni ingresos: solo se listan con «Solo traspasos» o «Todo»
+  const L = S.tx.filter(t => F(t) && sg(t) && (TF === 'a' || (TF === 't' ? !!t.tr : !t.tr))).sort((a, b) => b.date.localeCompare(a.date));
+  const I = L.reduce((a, t) => a + (t.amount > 0 && !t.tr ? t.amount : 0), 0), G = L.reduce((a, t) => a - (t.amount < 0 && !t.tr ? t.amount : 0), 0), nt = TF === 'a' || TF === 't' ? 0 : S.tx.filter(t => t.tr && F(t) && sg(t)).length;
   LV = L.map(t => t.id);
-  $('#ls').innerHTML = L.length ? `${TXD ? `<p class="st">${TXD.length} movimiento${TXD.length === 1 ? '' : 's'} eliminado${TXD.length === 1 ? '' : 's'} · <button class="bt g" onclick="bkUndo()">Deshacer</button></p>` : ''}<div class="sum"><span>${L.length} movimientos${rg ? '' : ' de ' + Y}</span>${nt ? `<span>${nt} traspaso${nt === 1 ? '' : 's'} sin contar</span>` : ''}<span class="ps">Ingresos ${eur(I)}</span><span class="ng">Gastos ${eur(G)}</span><b>Balance ${eur(I - G)}</b></div><div class="tw"><table>${L.map(t => `<tr data-id="${t.id}"${t.tr ? ' class="trf"' : ''}><td>${t.date.slice(8)}/${t.date.slice(5, 7)}/${t.date.slice(2, 4)}</td><td>${esc(t.concept)}${t.note ? ` <i title="${esc(t.note)}">●</i>` : ''}</td><td class="${t.amount < 0 ? 'ng' : 'ps'}">${eur2(t.amount)}</td><td>${cpick('mv' + t.id, t.cat + '|' + (t.sub || ''), t.amount > 0 ? 1 : -1, { blank: 'Elegir categoría', onch: `setCat('${t.id}',this.value)` })}</td><td style="white-space:nowrap"><button class="ic" title="Comentario y opciones" onclick="tgl('${t.id}')">✎</button>${EM ? `<input type="checkbox" title="Seleccionar" ${SELS.has(t.id) ? 'checked' : ''} onchange="bkTog('${t.id}',this.checked)">` : (t.tr ? '<span title="Traspaso entre cuentas propias (no cuenta)" style="color:var(--mu)">⇄</span>' : '')}</td></tr><tr id="n${t.id}" hidden><td colspan="5"><div class="row" style="margin:0"><input class="w" style="flex:1 1 200px" placeholder="Comentario (opcional)" value="${esc(t.note || '')}" onchange="txSet('${t.id}','note',this.value)"><select onchange="txSet('${t.id}','acc',this.value)"><option value="">Sin cuenta</option>${accOpts(t.acc)}</select><label class="st" style="margin:0"><input type="checkbox" ${t.tr ? 'checked' : ''} onchange="txSet('${t.id}','tr',this.checked?1:0)"> Traspaso entre cuentas propias (no cuenta como gasto ni ingreso)</label></div></td></tr>`).join('')}</table></div><div class="bk" id="bk"></div>` : '<p class="st">No hay movimientos con estos filtros.</p>';
+  $('#ls').innerHTML = L.length ? `${TXD ? `<p class="st">${TXD.length} movimiento${TXD.length === 1 ? '' : 's'} eliminado${TXD.length === 1 ? '' : 's'} · <button class="bt g" onclick="bkUndo()">Deshacer</button></p>` : ''}<div class="sum"><span>${L.length} movimientos${rg ? '' : ' de ' + Y}</span>${nt ? `<span>${nt} traspaso${nt === 1 ? '' : 's'} oculto${nt === 1 ? '' : 's'} <button class="bt g" onclick="TF='t';vMov()">Ver</button></span>` : ''}<span class="ps">Ingresos ${eur(I)}</span><span class="ng">Gastos ${eur(G)}</span><b>Balance ${eur(I - G)}</b></div><div class="tw"><table>${L.map(t => `<tr data-id="${t.id}"${t.tr ? ' class="trf"' : ''}><td>${t.date.slice(8)}/${t.date.slice(5, 7)}/${t.date.slice(2, 4)}</td><td>${esc(t.concept)}${t.note ? ` <i title="${esc(t.note)}">●</i>` : ''}</td><td class="${t.amount < 0 ? 'ng' : 'ps'}">${eur2(t.amount)}</td><td>${cpick('mv' + t.id, t.cat + '|' + (t.sub || ''), t.amount > 0 ? 1 : -1, { blank: 'Elegir categoría', onch: `setCat('${t.id}',this.value)` })}</td><td style="white-space:nowrap"><button class="ic" title="Comentario y opciones" onclick="tgl('${t.id}')">✎</button>${EM ? `<input type="checkbox" title="Seleccionar" ${SELS.has(t.id) ? 'checked' : ''} onchange="bkTog('${t.id}',this.checked)">` : (t.tr ? '<span title="Traspaso entre cuentas propias (no cuenta)" style="color:var(--mu)">⇄</span>' : '')}</td></tr><tr id="n${t.id}" hidden><td colspan="5"><div class="row" style="margin:0"><input class="w" style="flex:1 1 200px" placeholder="Comentario (opcional)" value="${esc(t.note || '')}" onchange="txSet('${t.id}','note',this.value)"><select onchange="txSet('${t.id}','acc',this.value)"><option value="">Sin cuenta</option>${accOpts(t.acc)}</select><label class="st" style="margin:0"><input type="checkbox" ${t.tr ? 'checked' : ''} onchange="txSet('${t.id}','tr',this.checked?1:0)"> Traspaso entre cuentas propias (no cuenta como gasto ni ingreso)</label></div></td></tr>`).join('')}</table></div><div class="bk" id="bk"></div>` : '<p class="st">No hay movimientos con estos filtros.</p>';
   bkUI();
 }
-function txSet(id, k, v) { const t = S.tx.find(x => x.id === id); if (!t) return; t[k] = v; save(); if (k !== 'note') lst(); }
+function txSet(id, k, v) {
+  const t = S.tx.find(x => x.id === id); if (!t) return; t[k] = v;
+  // Al marcar (o desmarcar) un traspaso, su contrapartida en la otra cuenta cambia también
+  if (k === 'tr') { const o = trPair(t, t.acc, null, !v); if (o) { o.tr = v; toast('También ' + (v ? 'marcada' : 'desmarcada') + ' la contrapartida en «' + accName(o.acc) + '»'); } }
+  save(); if (k !== 'note') lst();
+}
+const accName = id => { const a = S.acc.find(x => x.id === id); return a ? a.name : 'Sin cuenta'; };
+/* Busca en lo ya guardado movimientos que parecen traspasos y aún cuentan como gasto o ingreso */
+async function trScan() {
+  const used = new Set(), hits = [];
+  [...S.tx].filter(t => !t.tr).sort((a, b) => a.date.localeCompare(b.date)).forEach(t => {
+    if (used.has(t.id)) return;
+    const o = ownAcc(t.acc) ? trPair(t, t.acc, used, 0) : null;
+    if (o) { used.add(t.id); used.add(o.id); hits.push(t, o); }
+    else if (TRW.test(norm(t.concept))) { used.add(t.id); hits.push(t); }
+  });
+  if (!hits.length) return toast('No hay traspasos sin marcar');
+  const li = hits.map(t => `<li>${t.date.slice(8)}/${t.date.slice(5, 7)}/${t.date.slice(2, 4)} · ${esc(t.concept)} · <b class="${t.amount < 0 ? 'ng' : 'ps'}">${eur2(t.amount)}</b> · ${esc(accName(t.acc))}</li>`).join('');
+  const ok = await askChoice('Traspasos encontrados', `${hits.length} movimiento${hits.length === 1 ? ' parece' : 's parecen'} traspasos entre vuestras cuentas (mismo importe con signo contrario en otra cuenta en ±3 días, o la palabra «traspaso» en el concepto). Al marcarlos dejan de contar como gasto o ingreso; podrás desmarcarlos en «Solo traspasos».<ul style="max-height:40vh;overflow:auto;padding-left:18px;margin:10px 0 0">${li}</ul>`, [{ label: 'Cancelar', cls: 'g', v: null }, { label: 'Marcar como traspasos', v: 1 }]);
+  if (!ok) return;
+  hits.forEach(t => t.tr = 1); save(); lst(); toast(hits.length + ' movimientos marcados como traspaso');
+}
 function setCat(id, v) { const t = S.tx.find(x => x.id === id), [c, s] = v.split('|'); t.cat = c; t.sub = s || ''; if (c) S.rules[norm(t.concept)] = { cat: c, sub: s || '' }; save(); }
 const bkN = () => LV.filter(id => SELS.has(id)).length;
 function bkUI() {
   const e = $('#bk'); if (!e) return; const n = bkN(), pl = (a, b) => n === 1 ? a : b; let h = '';
   if (!EM) h = '<button class="bt g" onclick="bkGo(1)">Editar</button>';
-  else if (EM === 1) h = `<span class="st" style="margin:0">${n} seleccionado${pl('', 's')}</span><button class="bt g" onclick="bkAll()">${n && n === LV.length ? 'Quitar selección' : 'Seleccionar todo'}</button><button class="bt t" ${n ? '' : 'disabled'} onclick="bkGo('cat')">Cambiar categoría</button><button class="bt t" ${n ? '' : 'disabled'} onclick="bkGo('tr')">Marcar como traspaso</button><button class="bt d" ${n ? '' : 'disabled'} onclick="bkGo('del')">Eliminar</button><button class="bt g" onclick="bkGo(0)">Cancelar</button>`;
+  else if (EM === 1) h = `<span class="st" style="margin:0">${n} seleccionado${pl('', 's')}</span><button class="bt g" onclick="bkAll()">${n && n === LV.length ? 'Quitar selección' : 'Seleccionar todo'}</button><button class="bt t" ${n ? '' : 'disabled'} onclick="bkGo('cat')">Cambiar categoría</button>${TF === 't' ? `<button class="bt t" ${n ? '' : 'disabled'} onclick="bkGo('ntr')">No es traspaso</button>` : `<button class="bt t" ${n ? '' : 'disabled'} onclick="bkGo('tr')">Marcar como traspaso</button>`}<button class="bt d" ${n ? '' : 'disabled'} onclick="bkGo('del')">Eliminar</button><button class="bt g" onclick="bkGo(0)">Cancelar</button>`;
   else if (EM === 'cat') h = `<span class="st" style="margin:0">Nueva categoría para ${n} movimiento${pl('', 's')}:</span>${cpick('bcat', BC, 0, { blank: 'Elegir categoría', onch: 'BC=this.value;bkUI()' })}${BC && BC !== '|' ? '<button class="bt" onclick="bkOk()">Confirmar cambios</button>' : ''}<button class="bt g" onclick="bkGo(1)">Atrás</button>`;
-  else if (EM === 'tr') h = `<span class="st" style="margin:0">${n} movimiento${pl('', 's')} dejarán de contar como gasto o ingreso.</span><button class="bt" onclick="bkOk()">Confirmar cambios</button><button class="bt g" onclick="bkGo(1)">Atrás</button>`;
+  else if (EM === 'tr') h = `<span class="st" style="margin:0">${n} movimiento${pl('', 's')} (y su contrapartida en la otra cuenta, si la hay) dejarán de contar como gasto o ingreso.</span><button class="bt" onclick="bkOk()">Confirmar cambios</button><button class="bt g" onclick="bkGo(1)">Atrás</button>`;
+  else if (EM === 'ntr') h = `<span class="st" style="margin:0">${n} movimiento${pl('', 's')} volverán a contar como gasto o ingreso.</span><button class="bt" onclick="bkOk()">Confirmar cambios</button><button class="bt g" onclick="bkGo(1)">Atrás</button>`;
   else h = `<span class="st" style="margin:0">Se eliminarán ${n} movimiento${pl('', 's')}.</span><button class="bt d" onclick="bkOk()">Confirmar cambios</button><button class="bt g" onclick="bkGo(1)">Atrás</button>`;
   e.innerHTML = h;
 }
@@ -152,7 +189,7 @@ function bkAll() { const all = bkN() === LV.length; LV.forEach(id => all ? SELS.
 function bkOk() {
   const ids = new Set(LV.filter(id => SELS.has(id))); if (!ids.size) return;
   if (EM === 'cat') { const [c, sb] = BC.split('|'); if (!c) return; S.tx.forEach(t => { if (ids.has(t.id)) { t.cat = c; t.sub = sb || ''; S.rules[norm(t.concept)] = { cat: c, sub: sb || '' }; } }); toast(ids.size + ' movimiento' + (ids.size === 1 ? '' : 's') + ' recategorizado' + (ids.size === 1 ? '' : 's')); }
-  else if (EM === 'tr') S.tx.forEach(t => { if (ids.has(t.id)) t.tr = 1; });
+  else if (EM === 'tr' || EM === 'ntr') { const v = EM === 'tr' ? 1 : 0; S.tx.filter(t => ids.has(t.id)).forEach(t => { t.tr = v; if (v) { const o = trPair(t, t.acc, null, 0); if (o) o.tr = 1; } }); }
   else if (EM === 'del') { TXD = S.tx.filter(t => ids.has(t.id)); S.tx = S.tx.filter(t => !ids.has(t.id)); }
   EM = 0; SELS.clear(); save(); lst();
 }
@@ -161,7 +198,7 @@ function bkUndo() { if (!TXD) return; S.tx.push(...TXD); TXD = null; save(); lst
 /* ───── Añadir (PDF leído en el propio móvil) ───── */
 function vImp() {
   if (!S.acc.length) return M().innerHTML = `<div class="cd emp"><h2>Primero, una cuenta</h2><p>Necesitas al menos una cuenta para indicar de cuál es el extracto.</p><button class="bt" onclick="go('aj')">Añadir cuenta</button></div>`;
-  M().innerHTML = `<div class="cd"><h3>1. Sube el extracto</h3><div class="bar"><select id="pa" onchange="if(imp){imp.acc=this.value;rv()}">${accOpts(imp && imp.acc)}</select><label class="bt g fl">Elegir PDF<input type="file" id="pf" accept="application/pdf" onchange="$('#pfn').textContent=this.files[0]?this.files[0].name:'Ningún archivo seleccionado'"></label><span class="st" id="pfn" style="margin:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Ningún archivo seleccionado</span><button class="bt" onclick="readPdf()">Leer PDF</button></div><div class="st" id="is">El PDF se lee en este dispositivo: no se envía a ningún sitio. Revisarás los movimientos antes de guardarlos.</div></div>
+  M().innerHTML = `<div class="cd"><h3>1. Sube el extracto</h3><div class="bar"><select id="pa" onchange="if(imp){imp.acc=this.value;trDetect();rv()}">${accOpts(imp && imp.acc)}</select><label class="bt g fl">Elegir PDF<input type="file" id="pf" accept="application/pdf" onchange="$('#pfn').textContent=this.files[0]?this.files[0].name:'Ningún archivo seleccionado'"></label><span class="st" id="pfn" style="margin:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Ningún archivo seleccionado</span><button class="bt" onclick="readPdf()">Leer PDF</button></div><div class="st" id="is">El PDF se lee en este dispositivo: no se envía a ningún sitio. Revisarás los movimientos antes de guardarlos.</div></div>
 <div class="cd"><h3>¿Falta algún cargo? Añádelo a mano</h3><div class="bar"><input type="date" id="md" value="${today()}"><input id="mc" placeholder="Concepto"><select id="mt" onchange="cpSet('mk','|',this.value==='a'?1:-1)"><option value="c">Cargo</option><option value="a">Abono</option></select>${cpick('mk', '|', -1, { blank: 'Categoría (opcional)' })}<input id="mi" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Importe" style="width:110px"><button class="bt" onclick="addMan()">Añadir a la revisión</button></div></div><div id="rv"></div>`;
   if (imp) rv();
 }
@@ -179,17 +216,28 @@ async function readPdf() {
   lastPdfText = res.text;
   const rows = res.rows.map(r => { const k = matchCat(r.concept, r.amount), dup = S.tx.some(t => t.acc === acc && t.date === r.date && t.concept === r.concept && t.amount === r.amount); return { date: r.date, concept: r.concept, amount: r.amount, guess: r.guess, cat: k ? k.cat : '', sub: k ? k.sub : '', auto: !!k, from: k && k.sim < 1 ? k.from : '', dup, on: !dup, note: '' }; });
   imp = { acc, rows: (imp ? imp.rows.filter(r => r.man) : []).concat(rows), bal: res.bal, balDate: res.balDate };
-  batchFill();
-  $('#is').innerHTML = rows.length ? `${rows.length} movimientos encontrados. ${rows.some(r => r.guess) ? '<b>Revisa el signo</b> de los marcados con ⚠︎. ' : ''}<button class="bt g" onclick="showPdfText()">Ver texto extraído</button>` : `No se han encontrado movimientos en este PDF. <button class="bt g" onclick="showPdfText()">Ver texto extraído</button>`;
+  batchFill(); trDetect();
+  const ntr = imp.rows.filter(r => r.tr).length;
+  $('#is').innerHTML = rows.length ? `${rows.length} movimientos encontrados. ${ntr ? ntr + ' parece' + (ntr === 1 ? '' : 'n') + ' traspaso' + (ntr === 1 ? '' : 's') + ' entre vuestras cuentas (⇄). ' : ''}${rows.some(r => r.guess) ? '<b>Revisa el signo</b> de los marcados con ⚠︎. ' : ''}<button class="bt g" onclick="showPdfText()">Ver texto extraído</button>` : `No se han encontrado movimientos en este PDF. <button class="bt g" onclick="showPdfText()">Ver texto extraído</button>`;
   rv();
 }
 function showPdfText() { modal(`<h3>Texto extraído del PDF</h3><p class="st">Es lo que la app ha podido leer. Si los movimientos no salen bien, copia un fragmento <b>tapando tus datos</b> para ajustar el lector.</p><textarea readonly style="min-height:300px;font:12px ui-monospace,Menlo,monospace">${esc(lastPdfText)}</textarea><div class="bar" style="justify-content:flex-end;margin-top:10px"><button class="bt" onclick="closeModal()">Cerrar</button></div>`); }
 function rv() {
   const ac = S.acc.find(a => a.id === ($('#pa') || { value: imp.acc }).value), ad = resv(ac);
-  $('#rv').innerHTML = imp.rows.length ? `<div class="cd"><h3>2. Revisa y categoriza</h3><div class="bar"><label class="st">Saldo de la cuenta tras el último movimiento <input id="ib" type="number" inputmode="decimal" step="0.01" value="${imp.bal == null ? '' : imp.bal}" style="width:130px" oninput="imp.bal=this.value===''?null:+this.value"> €</label><label class="st">a fecha <input type="date" value="${imp.balDate || imp.rows.map(r => r.date).sort().pop() || ''}" onchange="imp.balDate=this.value"></label></div><p class="st">Se rellena si el extracto lo indica. Con este saldo se actualiza el patrimonio de la cuenta.</p>${ad ? `<p class="st"><b>${esc(ac.name)}</b> tiene ${eur(ad)} reservados que se muestran en otra cuenta: se restarán del saldo.${imp.bal != null && isFinite(imp.bal) ? ' Saldo que se guardará: <b>' + eur2(imp.bal - ad) + '</b>.' : ''}</p>` : ''}<div class="tw"><table>${imp.rows.map((r, i) => `<tr><td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="imp.rows[${i}].on=this.checked;rvBtn()"></td><td>${r.date.slice(8)}/${r.date.slice(5, 7)}</td><td>${esc(r.concept)}${r.dup ? ' <em>posible duplicado</em>' : ''}</td><td class="${r.amount < 0 ? 'ng' : 'ps'}" style="cursor:pointer" title="Pulsa para cambiar el signo" onclick="flip(${i})">${r.guess ? '⚠︎ ' : ''}${eur2(r.amount)}</td><td>${cpick('ip' + i, r.cat + '|' + r.sub, r.amount > 0 ? 1 : -1, { blank: 'Elegir categoría', onch: `pk(${i},this.value)` })}${r.auto ? ' <small>' + (r.from ? 'auto · parecido a «' + esc(r.from) + '»' : 'auto') + '</small>' : ''}</td><td><button class="ic" title="Comentario" onclick="tgl('i${i}')">✎</button></td></tr><tr id="ni${i}" hidden><td colspan="6"><input class="w" placeholder="Comentario (opcional)" value="${esc(r.note)}" onchange="imp.rows[${i}].note=this.value"></td></tr>`).join('')}</table></div><p class="st">Pulsa un importe para cambiarle el signo si sale al revés.</p><p class="bar"><button class="bt" id="okb" onclick="okImp()">Guardar ${imp.rows.filter(r => r.on).length} movimientos</button><button class="bt d" onclick="disImp()">Descartar todo</button></p></div>` : '';
+  $('#rv').innerHTML = imp.rows.length ? `<div class="cd"><h3>2. Revisa y categoriza</h3><div class="bar"><label class="st">Saldo de la cuenta tras el último movimiento <input id="ib" type="number" inputmode="decimal" step="0.01" value="${imp.bal == null ? '' : imp.bal}" style="width:130px" oninput="imp.bal=this.value===''?null:+this.value"> €</label><label class="st">a fecha <input type="date" value="${imp.balDate || imp.rows.map(r => r.date).sort().pop() || ''}" onchange="imp.balDate=this.value"></label></div><p class="st">Se rellena si el extracto lo indica. Con este saldo se actualiza el patrimonio de la cuenta.</p>${ad ? `<p class="st"><b>${esc(ac.name)}</b> tiene ${eur(ad)} reservados que se muestran en otra cuenta: se restarán del saldo.${imp.bal != null && isFinite(imp.bal) ? ' Saldo que se guardará: <b>' + eur2(imp.bal - ad) + '</b>.' : ''}</p>` : ''}<div class="tw"><table>${imp.rows.map((r, i) => `<tr${r.tr ? ' class="trf"' : ''}><td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="imp.rows[${i}].on=this.checked;rvBtn()"></td><td>${r.date.slice(8)}/${r.date.slice(5, 7)}</td><td>${esc(r.concept)}${r.dup ? ' <em>posible duplicado</em>' : ''}</td><td class="${r.amount < 0 ? 'ng' : 'ps'}" style="cursor:pointer" title="Pulsa para cambiar el signo" onclick="flip(${i})">${r.guess ? '⚠︎ ' : ''}${eur2(r.amount)}</td><td>${r.tr ? `<small>Traspaso${r.pair ? ' con «' + esc(accName((S.tx.find(t => t.id === r.pair) || {}).acc)) + '»' : ''} · no cuenta como gasto ni ingreso</small>` : cpick('ip' + i, r.cat + '|' + r.sub, r.amount > 0 ? 1 : -1, { blank: 'Elegir categoría', onch: `pk(${i},this.value)` }) + (r.auto ? ' <small>' + (r.from ? 'auto · parecido a «' + esc(r.from) + '»' : 'auto') + '</small>' : '') + (r.exc ? ` <small>excepción · solo este movimiento <button class="bt g" style="padding:2px 8px;font-size:12px" title="Usar esta categoría también para los parecidos y para los próximos extractos" onclick="pkSpread(${i})">Aplicar a los parecidos</button></small>` : '')}</td><td style="white-space:nowrap"><button class="ic" title="${r.tr ? 'Es un traspaso entre cuentas propias. Pulsa si no lo es' : 'Marcar como traspaso entre cuentas propias'}" style="${r.tr ? 'color:var(--ac,#0A84FF);opacity:1' : 'opacity:.45'}" onclick="rtr(${i})">⇄</button><button class="ic" title="Comentario" onclick="tgl('i${i}')">✎</button></td></tr><tr id="ni${i}" hidden><td colspan="6"><input class="w" placeholder="Comentario (opcional)" value="${esc(r.note)}" onchange="imp.rows[${i}].note=this.value"></td></tr>`).join('')}</table></div><p class="st">Pulsa un importe para cambiarle el signo si sale al revés.</p><p class="bar"><button class="bt" id="okb" onclick="okImp()">Guardar ${imp.rows.filter(r => r.on).length} movimientos</button><button class="bt d" onclick="disImp()">Descartar todo</button></p></div>` : '';
 }
 const rvBtn = () => { const b = $('#okb'); if (b) b.textContent = 'Guardar ' + imp.rows.filter(r => r.on).length + ' movimientos'; };
-function flip(i) { const r = imp.rows[i]; r.amount = -r.amount; r.guess = false; const k = matchCat(r.concept, r.amount); if (r.auto || !r.cat) { r.cat = k ? k.cat : ''; r.sub = k ? k.sub : ''; r.auto = !!k; } rv(); }
+function flip(i) { const r = imp.rows[i]; r.amount = -r.amount; r.guess = false; const k = matchCat(r.concept, r.amount); if (r.auto || !r.cat) { r.cat = k ? k.cat : ''; r.sub = k ? k.sub : ''; r.auto = !!k; } trDetect(); rv(); }
+/* Marca como traspaso lo que tiene contrapartida en otra cuenta propia o lo parece por el concepto (salvo lo que hayas cambiado a mano) */
+function trDetect() {
+  if (!imp) return; const acc = imp.acc || ($('#pa') || {}).value, used = new Set(imp.rows.filter(r => r.trSet && r.pair).map(r => r.pair));
+  imp.rows.forEach(r => { if (r.trSet) return; const p = r.dup ? null : trPair({ id: '', amount: r.amount, date: r.date }, acc, used, 0); if (p) used.add(p.id); r.pair = p ? p.id : ''; r.tr = !!p || trLike(r.concept, r.amount); });
+}
+function rtr(i) {
+  const r = imp.rows[i]; r.tr = !r.tr; r.trSet = true; r.pair = '';
+  if (r.tr) { const used = new Set(imp.rows.filter(o => o !== r && o.pair).map(o => o.pair)), p = trPair({ id: '', amount: r.amount, date: r.date }, imp.acc || $('#pa').value, used, 0); if (p) r.pair = p.id; }
+  rv();
+}
 function disImp() { imp = null; $('#rv').innerHTML = ''; const f = $('#pf'); if (f) f.value = ''; const fn = $('#pfn'); if (fn) fn.textContent = 'Ningún archivo seleccionado'; $('#is').textContent = 'Movimientos descartados. No se ha guardado nada.'; toast('Descartado'); }
 /* Movimientos del mismo extracto: si uno sin categoría se parece ≥ 90 % a otro que la tiene, toma la misma */
 function batchFill() {
@@ -199,17 +247,29 @@ function batchFill() {
     if (o) { r.cat = o.cat; r.sub = o.sub; r.auto = true; r.from = o.concept; }
   });
 }
-/* Al elegir una categoría a mano, se aplica también a los movimientos parecidos que no hayas tocado */
+/* Al elegir una categoría a mano en un movimiento sin categoría, se aplica también a los parecidos que no hayas tocado.
+ * Si el movimiento ya venía categorizado automáticamente, el cambio es una excepción: solo afecta a ese movimiento
+ * y no cambia la regla aprendida (los próximos extractos seguirán usando la categoría habitual). */
 function pk(i, v) {
-  const [c, s] = v.split('|'), r = imp.rows[i]; r.cat = c; r.sub = s || ''; r.auto = false; r.from = ''; r.set = true;
-  if (!c) return;
-  let n = 0;
-  imp.rows.forEach(o => { if (o !== r && !o.set && (o.amount > 0) === (r.amount > 0) && (o.cat !== c || o.sub !== r.sub) && simConcept(o.concept, r.concept) >= SIM_MIN) { o.cat = c; o.sub = r.sub; o.auto = true; o.from = r.concept; n++; } });
-  if (n) { rv(); toast('Aplicada también a ' + n + ' movimiento' + (n === 1 ? '' : 's') + ' parecido' + (n === 1 ? '' : 's')); }
+  const [c, s] = v.split('|'), r = imp.rows[i], wasAuto = r.auto && !!r.cat;
+  r.cat = c; r.sub = s || ''; r.auto = false; r.from = ''; r.set = true;
+  if (wasAuto || r.exc) { r.exc = !!c; rv(); return; }
+  if (c) pkSpread(i, 1);
+}
+function pkSpread(i, quiet) {
+  const r = imp.rows[i], c = r.cat; r.exc = false; let n = 0;
+  if (c) imp.rows.forEach(o => { if (o !== r && !o.set && (o.amount > 0) === (r.amount > 0) && (o.cat !== c || o.sub !== r.sub) && simConcept(o.concept, r.concept) >= SIM_MIN) { o.cat = c; o.sub = r.sub; o.auto = true; o.from = r.concept; n++; } });
+  if (n || !quiet) rv();
+  if (n) toast('Aplicada también a ' + n + ' movimiento' + (n === 1 ? '' : 's') + ' parecido' + (n === 1 ? '' : 's'));
+  else if (!quiet) toast('Se guardará como categoría habitual para este concepto');
 }
 function okImp() {
   const L = imp.rows.filter(r => r.on), accId = ($('#pa') || { value: imp.acc }).value;
-  L.forEach(r => { S.tx.push({ id: uid(), date: r.date, concept: r.concept, amount: r.amount, acc: accId, cat: r.cat, sub: r.sub, note: r.note, tr: 0 }); if (r.cat) S.rules[norm(r.concept)] = { cat: r.cat, sub: r.sub }; });
+  L.forEach(r => {
+    S.tx.push(Object.assign({ id: uid(), date: r.date, concept: r.concept, amount: r.amount, acc: accId, cat: r.tr ? '' : r.cat, sub: r.tr ? '' : r.sub, note: r.note, tr: r.tr ? 1 : 0 }, r.exc && !r.tr ? { exc: 1 } : {}));
+    if (r.tr) { const o = r.pair && S.tx.find(t => t.id === r.pair); if (o) o.tr = 1; }   // la contrapartida en la otra cuenta tampoco cuenta
+    else if (r.cat && !r.exc) S.rules[norm(r.concept)] = { cat: r.cat, sub: r.sub };      // las excepciones no cambian la regla
+  });
   if (L[0]) Y = +L[0].date.slice(0, 4);
   const ac = S.acc.find(a => a.id === accId), bd = imp.balDate || L.map(r => r.date).sort().pop(); let sv = false;
   if (ac && imp.bal != null && isFinite(imp.bal) && bd) { ac.snaps = (ac.snaps || []).filter(s => s.d !== bd).concat([{ d: bd, b: +imp.bal - resv(ac) }]).sort((a, b) => a.d.localeCompare(b.d)); sv = true; }
@@ -221,7 +281,7 @@ function addMan() {
   const acc = $('#pa').value, amount = v('mt') === 'c' ? -a : a, dup = S.tx.some(t => t.acc === acc && t.date === v('md') && t.concept === c && t.amount === amount), ch = v('mk'), k = ch && ch !== '|' ? { cat: ch.split('|')[0], sub: ch.split('|')[1] || '' } : matchCat(c, amount);
   if (!imp) imp = { acc, rows: [] };
   imp.rows.push({ date: v('md'), concept: c, amount, cat: k ? k.cat : '', sub: k ? k.sub : '', auto: !!k && !(ch && ch !== '|'), from: '', dup, on: !dup, note: '', man: true });
-  $('#mc').value = ''; $('#mi').value = ''; cpSet('mk', '|'); rv();
+  $('#mc').value = ''; $('#mi').value = ''; cpSet('mk', '|'); trDetect(); rv();
 }
 
 /* ───── Previsión ───── */

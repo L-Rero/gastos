@@ -96,7 +96,16 @@ const wealthAt = end => S.acc.filter(c => !isHid(c)).reduce((x, a) => x + accAt(
 const cur = () => wealthAt('9999-12-31');
 const rnet = y => real(y).reduce((a, m) => a + m.i - m.g, 0);
 const pnet = y => Array.from({ length: 12 }, (_, m) => pm(y, m)).reduce((a, m) => a + m.i - m.g, 0);
-function closeY(y) { if (y < Y0) return openY(y + 1); if (y === Y0) { const lm = Math.max(-1, ...S.tx.filter(t => t.date.startsWith(String(y)) && !t.tr && !hidAcc(t.acc)).map(t => +t.date.slice(5,7) - 1)); return cur() + Array.from({ length: 11 - lm }, (_, k) => pm(y, lm + 1 + k)).reduce((a, m) => a + m.i - m.g, 0); } return closeY(y - 1) + pnet(y); }
+/* Lo que falta del año en curso según la previsión. Los meses sin movimientos cuentan enteros; el mes en curso,
+ * si ya tiene movimientos, solo cuenta la parte de la previsión que aún no ha llegado (p. ej. la nómina de diciembre
+ * aunque ya haya cargos del día 1). Antes se descartaba el mes entero en cuanto había un solo movimiento. */
+function restY() {
+  const r = real(Y0), lm = r.reduce((a, m, k) => m.i || m.g ? k : a, -1); let x = 0;
+  for (let m = lm + 1; m < 12; m++) { const p = pm(Y0, m); x += p.i - p.g; }
+  if (lm >= 0 && lm >= cm) { const p = pm(Y0, lm), q = r[lm]; x += Math.max(0, p.i - q.i) - Math.max(0, p.g - q.g); }
+  return x;
+}
+function closeY(y) { if (y < Y0) return openY(y + 1); if (y === Y0) return cur() + restY(); return closeY(y - 1) + pnet(y); }
 function openY(y) { if (y === Y0) return cur() - rnet(y); if (y > Y0) return closeY(y - 1); return openY(y + 1) - rnet(y); }
 const ryrs = () => [...new Set(S.tx.filter(t => !t.tr && !hidAcc(t.acc)).map(t => +t.date.slice(0,4)))].sort((a, b) => a - b);
 
@@ -105,11 +114,23 @@ const lev = (a, b) => { if (a === b) return 0; const m = a.length, n = b.length;
 const SIM_MIN = 0.9;
 const simNorm = (k, n) => { if (k === n) return 1; if (!k || !n || Math.abs(n.length - k.length) > Math.ceil(Math.max(n.length, k.length) * .1)) return 0; return 1 - lev(k, n) / Math.max(n.length, k.length); };
 const simConcept = (a, b) => simNorm(norm(a), norm(b));
+/* ───── Traspasos entre cuentas propias (no cuentan como gasto ni ingreso) ───── */
+const TRW = /\bTRASPASO|\bTRASP\b|ENTRE CUENTAS|CUENTAS? PROPIAS?/;
+const ownAcc = id => !!id && S.acc.some(a => a.id === id);
+const dDays = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+/* Contrapartida en otra cuenta propia: mismo importe con signo contrario y como mucho 3 días de diferencia */
+function trPair(t, accId, used, want) {
+  let best = null, bd = 4;
+  S.tx.forEach(o => { if (o.id === t.id || (used && used.has(o.id)) || (want != null && !!o.tr !== !!want) || !ownAcc(o.acc) || o.acc === accId || Math.abs(o.amount + t.amount) > .005) return; const d = dDays(o.date, t.date); if (d < bd) { bd = d; best = o; } });
+  return best;
+}
+/* ¿Parece un traspaso por el concepto? (palabra clave o parecido a otro ya marcado como traspaso) */
+const trLike = (concept, sign) => { const k = norm(concept); if (!k) return false; return TRW.test(k) || S.tx.some(t => t.tr && (t.amount > 0) === (sign > 0) && simNorm(k, norm(t.concept)) >= SIM_MIN); };
 function matchCat(concept, sign) {
   const k = norm(concept); if (!k) return null;
   const seen = new Map();
   Object.keys(S.rules).forEach(r => { const v = S.rules[r]; if (v && v.cat) seen.set(r, { cat: v.cat, sub: v.sub||'', from: r }); });
-  S.tx.forEach(t => { if (t.cat && t.concept && (sign == null || (t.amount > 0) === (sign > 0))) { const n = norm(t.concept); if (n && !seen.has(n)) seen.set(n, { cat: t.cat, sub: t.sub||'', from: t.concept }); } });
+  S.tx.forEach(t => { if (t.cat && t.concept && !t.exc && (sign == null || (t.amount > 0) === (sign > 0))) { const n = norm(t.concept); if (n && !seen.has(n)) seen.set(n, { cat: t.cat, sub: t.sub||'', from: t.concept }); } });
   if (seen.has(k)) return Object.assign({ sim: 1 }, seen.get(k));
   let best = null, bs = 0;
   seen.forEach((v, n) => { const x = simNorm(k, n); if (x > bs) { bs = x; best = v; } });
