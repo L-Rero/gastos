@@ -125,7 +125,7 @@ const ymAdd = (ym, k) => { const n = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 
 const txM = ym => S.tx.filter(t => t.date.startsWith(ym) && !t.tr && !hidAcc(t.acc));   // sin traspasos ni cuentas ocultas, como el panel
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 // RES_YM: meses con movimientos que debe tener el año anterior para usarlo como referencia (si no, se usan los últimos 12 meses)
-const RES_PCT = .15, RES_MIN = 50, RES_REC = 3, RES_UP = 1.5, RES_X = 2, RES_YM = 6, RES_MG = .1, NOSUB = 'Sin subcategoría';
+const RES_PCT = .15, RES_MIN = 50, RES_REC = 3, RES_UP = 1.5, RES_X = 2, RES_T = 3, RES_YM = 6, RES_MG = .1, NOSUB = 'Sin subcategoría';
 const cOf = t => t.cat || 'Sin categoría', sOf = t => t.sub || NOSUB;
 function monthSum(ym) {
   const L = txM(ym), prev = Array.from({ length: 12 }, (_, k) => txM(ymAdd(ym, -1 - k)));
@@ -149,8 +149,19 @@ function monthSum(ym) {
   // o que por sí solo duplica (o más) lo que se gasta de media en un mes en su subcategoría
   const smed = {}; G.forEach(c => c.s.forEach(s => smed[c.n + '|' + s.n] = s.avg));
   const nr = L.filter(t => t.amount < 0 && !rec(t)), tn = nr.reduce((a, t) => a - t.amount, 0), lim = tn * RES_PCT;
-  const exc = nr.filter(t => { const v = -t.amount, md = smed[cOf(t) + '|' + sOf(t)]; return v >= RES_MIN && (v >= lim || (md != null && v >= md * RES_X - .005)); }).sort((a, b) => a.amount - b.amount);
-  return { ym, G, I, tg: sum(G), ti: sum(I), tn, lim, exc, pm: ref.filter(P => P.length).length, refL: useY ? 'del año ' + py : 'de los 12 meses anteriores' };
+  // …o que es RES_T veces (o más) el importe medio de los demás cargos de su subcategoría (en la referencia y en el propio mes;
+  // hacen falta al menos 2 cargos con los que comparar). P. ej. 350 € en Ropa cuando los cargos suelen ser de 100 €.
+  const chg = {}; ref.concat([L]).forEach(P => P.forEach(t => { if (t.amount < 0) (chg[cOf(t) + '|' + sOf(t)] = chg[cOf(t) + '|' + sOf(t)] || []).push(t); }));
+  const why = {}, f1 = x => x.toFixed(1).replace('.', ',').replace(',0', '');
+  const exc = nr.filter(t => {
+    const v = -t.amount, k = cOf(t) + '|' + sOf(t), md = smed[k], o = (chg[k] || []).filter(x => x.id !== t.id).map(x => -x.amount), om = o.length >= 2 ? mean(o) : null;
+    if (v < RES_MIN) return false;
+    if (om && v >= om * RES_T - .005) why[t.id] = f1(v / om) + ' veces el cargo habitual (' + Math.round(om) + ' €)';
+    else if (md != null && v >= md * RES_X - .005) why[t.id] = f1(v / md) + ' veces la media mensual (' + Math.round(md) + ' €)';
+    else if (v >= lim) why[t.id] = Math.round(v / tn * 100) + ' % del gasto no recurrente del mes';
+    return !!why[t.id];
+  }).sort((a, b) => a.amount - b.amount);
+  return { ym, G, I, tg: sum(G), ti: sum(I), tn, lim, exc, why, pm: ref.filter(P => P.length).length, refL: useY ? 'del año ' + py : 'de los 12 meses anteriores' };
 }
 /* Mes para el que ofrecer el resumen: el último mes ya terminado con movimientos, si aún no tiene resumen
  * (los meses anteriores se pueden pedir con «otro mes»).
