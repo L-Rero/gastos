@@ -134,3 +134,11 @@ body.setup header,body.setup #tabbar{display:none!important}
 
 /* Sin zoom al tocar dos veces la pantalla */
 html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+/* Resumen mensual (Notas) */
+.rsb{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:-4px 0 16px}.rsb .st{margin:0}
+.rsm{margin:6px 0 12px;font-size:15px}.rsm h4{margin:18px 0 6px;font-size:15px}.rsm ol,.rsm ul{margin:0;padding-left:20px}.rsm li{margin:5px 0}
+.rsm table{font-size:14px}.rsm td{padding:7px 4px}.rsm .r{text-align:right;white-space:nowrap;width:1%}
+.rsm .rc td{font-weight:600}.rsm .rc .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}.rsm .rs td:first-child{padding-left:22px}
+.rsm small{color:var(--mu);margin-left:6px;font-weight:400}.rsm .hi td{color:var(--ng);font-weight:600}.rsm .hi small{color:var(--ng);opacity:.85}
+.rsk{display:flex;gap:8px;flex-wrap:wrap}.rsk div{flex:1 1 90px;background:var(--bg);border-radius:var(--r2);padding:8px 12px}.rsk span{display:block;font-size:12px;color:var(--mu)}.rsk b{font-size:17px}
+.ntx.sm{min-height:90px}

@@ -335,7 +335,7 @@ const nsort = () => { const q = NQ.trim().toLowerCase(); return S.nts.filter(n =
 const PIN = (sl, fill, sz) => `<svg width="${sz || 18}" height="${sz || 18}" viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/><path d="M12 14v7"/>${sl ? '<path d="M4 4l16 16" stroke-width="2.2"/>' : ''}</svg>`;
 const SRCH = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
 const PLUS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
-function nrow(n) { const on = n.id === NS; return `<div class="nrow" id="nr${n.id}"><button class="nit${on ? ' on' : ''}" onclick="nsel('${n.id}')">${n.pin ? `<span class="np" title="Fijada">${PIN(0, 1, 16)}</span>` : ''}<b id="nh${n.id}">${esc(n.title || 'Sin título')}</b><svg class="cv" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button>${on ? `<div class="nbd"><input id="ntt" class="nti" placeholder="Título" value="${esc(n.title)}" oninput="nu('title',this.value)"><textarea class="ntx" placeholder="Escribe aquí…" oninput="nu('body',this.value)">${esc(n.body)}</textarea><div class="nft"><button class="npin" title="${n.pin ? 'Desfijar' : 'Fijar'}" aria-label="${n.pin ? 'Desfijar' : 'Fijar'}" onclick="npin()">${PIN(n.pin, 0)}</button><button class="bt d" onclick="ndel()">Borrar</button></div></div>` : ''}</div>`; }
+function nrow(n) { const on = n.id === NS; return `<div class="nrow" id="nr${n.id}"><button class="nit${on ? ' on' : ''}" onclick="nsel('${n.id}')">${n.pin ? `<span class="np" title="Fijada">${PIN(0, 1, 16)}</span>` : ''}<b id="nh${n.id}">${esc(n.title || 'Sin título')}</b><svg class="cv" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button>${on ? `<div class="nbd"><input id="ntt" class="nti" placeholder="Título" value="${esc(n.title)}" oninput="nu('title',this.value)">${n.rep ? resHtml(n.rep) : ''}<textarea class="ntx${n.rep ? ' sm' : ''}" placeholder="${n.rep ? 'Tus comentarios sobre el mes…' : 'Escribe aquí…'}" oninput="nu('body',this.value)">${esc(n.body)}</textarea><div class="nft"><button class="npin" title="${n.pin ? 'Desfijar' : 'Fijar'}" aria-label="${n.pin ? 'Desfijar' : 'Fijar'}" onclick="npin()">${PIN(n.pin, 0)}</button><button class="bt d" onclick="ndel()">Borrar</button></div></div>` : ''}</div>`; }
 function nlist() { const e = $('#nlist'); if (!e) return; const L = nsort(); e.innerHTML = L.length ? `<div class="nls">${L.map(nrow).join('')}</div>` : `<div class="nemp">${PIN(0, 0, 44)}<p>${NQ.trim() ? 'No hay notas que coincidan.' : 'Aún no hay notas. Pulsa + para escribir la primera.'}</p></div>`; }
 function nsel(id) { if (ntm) { clearTimeout(ntm); ntm = null; save(); } NS = NS === id ? null : id; vNotas(); }
 function nnew() { const n = { id: uid(), title: '', body: '', pin: false, created: Date.now() }; S.nts.push(n); NS = n.id; NQ = ''; save(); vNotas(); setTimeout(() => { const r = $('#nr' + n.id), e = $('#ntt'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (e && e.focus) e.focus({ preventScroll: true }); }, 0); }
@@ -346,8 +346,41 @@ function nundo() { if (!ND) return; S.nts.push(ND); NS = ND.id; ND = null; save(
 function vNotas() {
   if (ntm) { clearTimeout(ntm); ntm = null; save(); }
   if (NS && !S.nts.some(n => n.id === NS)) NS = null;
-  M().innerHTML = `${ND ? `<p class="st">«${esc(ND.title || 'Sin título')}» borrada · <button class="bt g" onclick="nundo()">Deshacer</button></p>` : ''}<div class="nsr"><label class="srch">${SRCH}<input id="nq" type="search" placeholder="Buscar en notas" value="${esc(NQ)}" oninput="NQ=this.value;nlist()"></label><button class="nadd" title="Nueva nota" aria-label="Nueva nota" onclick="nnew()">${PLUS}</button></div><div id="nlist"></div>${syncBadge()}`;
+  M().innerHTML = `${ND ? `<p class="st">«${esc(ND.title || 'Sin título')}» borrada · <button class="bt g" onclick="nundo()">Deshacer</button></p>` : ''}<div class="nsr"><label class="srch">${SRCH}<input id="nq" type="search" placeholder="Buscar en notas" value="${esc(NQ)}" oninput="NQ=this.value;nlist()"></label><button class="nadd" title="Nueva nota" aria-label="Nueva nota" onclick="nnew()">${PLUS}</button></div>${resBar()}<div id="nlist"></div>${syncBadge()}`;
   nlist();
+}
+
+/* ───── Resumen mensual ───── */
+function resBar() {
+  const p = resPending(), mx = ymAdd(today().slice(0, 7), -1);
+  if (!S.tx.length) return '';
+  return `<div class="rsb">${p ? `<button class="bt" onclick="resMake('${p.ym}')">Hacer el resumen de ${mesL(p.ym)}</button>${p.miss.length ? `<span class="st">Antes, revisa que hayas subido el extracto completo de: ${p.miss.map(esc).join(', ')}.</span>` : ''}` : ''}<label class="st">${p ? 'O de otro mes' : 'Resumen de un mes'} <input type="month" max="${mx}" onchange="if(this.value)resMake(this.value)"></label></div>`;
+}
+function resMake(ym) {
+  const ex = S.nts.find(n => n.rep === ym);
+  if (ex) { NS = ex.id; NQ = ''; vNotas(); return toast('Ya tenías el resumen de ' + mesL(ym)); }
+  if (!txM(ym).length) return toast('No hay movimientos en ' + mesL(ym));
+  const n = { id: uid(), title: 'Resumen de ' + mesL(ym), body: '', pin: false, created: Date.now(), rep: ym };
+  S.nts.push(n); NS = n.id; NQ = ''; save(); vNotas();
+  setTimeout(() => { const r = $('#nr' + n.id); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 0);
+}
+function resHtml(ym) {
+  const R = monthSum(ym), pc = (v, t) => t ? (v / t * 100).toFixed(1).replace('.', ',') + ' %' : '', fd = t => t.date.slice(8) + '/' + t.date.slice(5, 7);
+  if (!R.G.length && !R.I.length) return '<div class="rsm"><p class="st">No hay movimientos en este mes.</p></div>';
+  const md = (s, g) => g ? `<small>${s.med == null ? 'sin meses anteriores con gasto' : 'mediana ' + eur(s.med) + (s.hi ? ' · +' + eur(s.v - s.med) : '')}</small>` : '';
+  // Una categoría sin subcategorías se muestra en una sola fila (con su mediana)
+  const tab = (A, tot, g) => `<table>${A.map(c => { const one = c.s.length === 1 && c.s[0].n === NOSUB, s0 = c.s[0]; return `<tr class="rc${one && s0.hi ? ' hi' : ''}"><td><span class="dot" style="background:${g ? color_(c.n) : '#30D158'}"></span>${esc(c.n)}${one ? md(s0, g) : ''}</td><td class="r">${eur(c.v)}</td><td class="r">${pc(c.v, tot)}</td></tr>` + (one ? '' : c.s.map(s => `<tr class="rs${s.hi ? ' hi' : ''}"><td>${esc(s.n)}${md(s, g)}</td><td class="r">${eur(s.v)}</td><td class="r">${pc(s.v, tot)}</td></tr>`).join('')); }).join('')}</table>`;
+  const hi = []; R.G.forEach(c => c.s.forEach(s => { if (s.hi) hi.push({ c: c.n, s }); })); hi.sort((a, b) => (b.s.v - b.s.med) - (a.s.v - a.s.med));
+  const top = []; R.G.forEach(c => c.s.forEach(s => top.push({ c: c.n, s }))); top.sort((a, b) => b.s.v - a.s.v);
+  const ex = new Set(R.exc.map(t => t.id)), txl = L => L.map(t => `${esc(t.concept)} <b>${eur(-t.amount)}</b> <small>(${fd(t)})</small>`).join(', ');
+  const nm = s => (s.c + (s.s.n === NOSUB ? '' : ' › ' + s.s.n));
+  const lines = hi.map(h => { const e = h.s.tx.filter(t => ex.has(t.id)); return `<li><b>${esc(nm(h))}</b>: ${eur(h.s.v)} frente a una mediana de ${eur(h.s.med)} (+${eur(h.s.v - h.s.med)}). ${e.length ? 'Lo explica' + (e.length > 1 ? 'n' : '') + ': ' + txl(e) + '.' : 'No hay un cargo excepcional: la subida viene de varios gastos.'}</li>`; });
+  const inHi = new Set(hi.flatMap(h => h.s.tx.map(t => t.id))), other = R.exc.filter(t => !inHi.has(t.id));
+  return `<div class="rsm"><div class="rsk"><div><span>Ingresos</span><b class="ps">${eur(R.ti)}</b></div><div><span>Gastos</span><b class="ng">${eur(R.tg)}</b></div><div><span>Ahorro</span><b>${eur(R.ti - R.tg)}</b></div></div>
+${top.length ? `<h4>Dónde se ha gastado más</h4><ol>${top.slice(0, 3).map(t => `<li>${esc(nm(t))}: <b>${eur(t.s.v)}</b> <small>(${pc(t.s.v, R.tg)} del gasto)</small></li>`).join('')}</ol>` : ''}
+<h4>Gastos excepcionales</h4>${lines.length || other.length ? `${lines.length ? `<ul>${lines.join('')}</ul>` : '<p class="st">Ninguna subcategoría supera su mediana.</p>'}${other.length ? `<p>${lines.length ? 'Otros cargos excepcionales' : 'Cargos excepcionales'}: ${other.map(t => txl([t]) + ` <small>· ${esc(cOf(t) + (t.sub ? ' › ' + t.sub : ''))}</small>`).join('; ')}.</p>` : ''}` : '<p class="st">Nada fuera de lo normal este mes.</p>'}
+${R.G.length ? `<h4>Gastos por categoría</h4><div class="tw">${tab(R.G, R.tg, 1)}</div>` : ''}${R.I.length ? `<h4>Ingresos por categoría</h4><div class="tw">${tab(R.I, R.ti, 0)}</div>` : ''}
+<p class="st"><span class="ng">En rojo</span>: subcategorías por encima de su mediana de los 12 meses anteriores (solo cuentan los meses con gasto en ella; ${R.pm ? R.pm + ' mes' + (R.pm === 1 ? '' : 'es') + ' con datos' : 'aún no hay meses anteriores'}). Excepcional: cargo no recurrente de al menos el ${RES_PCT * 100} % del gasto no recurrente del mes (${eur(R.tn)}) y de ${RES_MIN} € o más. Recurrente: concepto que se repite en ${RES_REC} o más de los 12 meses anteriores.</p></div>`;
 }
 
 /* ───── Ajustes: cuentas, categorías, copia de seguridad, seguridad ───── */

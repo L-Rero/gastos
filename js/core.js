@@ -14,7 +14,7 @@ function migrate(o) {
   n.cats = Array.isArray(o.cats) && o.cats.length ? o.cats : n.cats; n.catsU = o.catsU||now;
   n.tx = (o.tx||[]).filter(t => t && t.date).map(t => ({ id: t.id||uid(), date: t.date, concept: String(t.concept||''), amount: +t.amount||0, acc: t.acc||'', cat: t.cat||'', sub: t.sub||'', note: t.note||'', tr: t.tr?1:0, u: t.u||now }));
   n.plan = (o.plan||[]).map(p => Object.assign({}, p, { id: p.id||uid(), u: p.u||now }));
-  n.nts = (o.nts||[]).map(x => ({ id: x.id||uid(), title: x.title||'', body: x.body||'', pin: !!x.pin, created: x.created||now, u: x.u||x.updated||now }));
+  n.nts = (o.nts||[]).map(x => Object.assign({ id: x.id||uid(), title: x.title||'', body: x.body||'', pin: !!x.pin, created: x.created||now, u: x.u||x.updated||now }, x.rep ? { rep: x.rep } : {}));
   Object.keys(o.rules||{}).forEach(k => { const r = o.rules[k]; if (r && r.cat) n.rules[k] = { cat: r.cat, sub: r.sub||'', u: r.u||now }; });
   n.del = o.v === 2 && o.del ? o.del : {};
   // El prototipo contaba los movimientos posteriores a una fecha base fija
@@ -117,6 +117,43 @@ function prevY(y) {
 }
 function openY(y) { if (y === Y0) return cur() - rnet(y); if (y > Y0) return closeY(y - 1); return openY(y + 1) - rnet(y); }
 const ryrs = () => [...new Set(S.tx.filter(t => !t.tr && !hidAcc(t.acc)).map(t => +t.date.slice(0,4)))].sort((a, b) => a - b);
+
+/* ───── Resumen mensual (pestaña Notas) ───── */
+const MSL = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const mesL = ym => MSL[+ym.slice(5, 7) - 1] + ' de ' + ym.slice(0, 4);
+const ymAdd = (ym, k) => { const n = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + k; return Math.floor(n / 12) + '-' + String(n % 12 + 1).padStart(2, '0'); };
+const txM = ym => S.tx.filter(t => t.date.startsWith(ym) && !t.tr && !hidAcc(t.acc));   // sin traspasos ni cuentas ocultas, como el panel
+const median = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
+const RES_PCT = .15, RES_MIN = 50, RES_REC = 3, NOSUB = 'Sin subcategoría';
+const cOf = t => t.cat || 'Sin categoría', sOf = t => t.sub || NOSUB;
+function monthSum(ym) {
+  const L = txM(ym), prev = Array.from({ length: 12 }, (_, k) => txM(ymAdd(ym, -1 - k)));
+  const agg = sg => {
+    const c = {};
+    L.filter(t => sg > 0 ? t.amount > 0 : t.amount < 0).forEach(t => { const v = Math.abs(t.amount), x = c[cOf(t)] = c[cOf(t)] || { n: cOf(t), v: 0, s: {} }, y = x.s[sOf(t)] = x.s[sOf(t)] || { n: sOf(t), v: 0, tx: [] }; x.v += v; y.v += v; y.tx.push(t); });
+    return Object.values(c).map(x => Object.assign(x, { s: Object.values(x.s).sort((a, b) => b.v - a.v) })).sort((a, b) => b.v - a.v);
+  };
+  const G = agg(-1), I = agg(1), sum = A => A.reduce((a, x) => a + x.v, 0);
+  // Mediana de cada subcategoría de gasto en los 12 meses anteriores; los meses sin gasto en ella (o sin datos) no cuentan
+  G.forEach(c => c.s.forEach(s => { const v = prev.map(P => P.reduce((a, t) => a + (t.amount < 0 && cOf(t) === c.n && sOf(t) === s.n ? -t.amount : 0), 0)).filter(x => x > .005); s.med = median(v); s.nm = v.length; s.hi = s.med != null && s.v > s.med + .005; }));
+  // Recurrentes: el concepto se repite en al menos 3 de los 12 meses anteriores (la Previsión no cuenta: es orientativa)
+  const seen = prev.map(P => new Set(P.filter(t => t.amount < 0).map(t => norm(t.concept))));
+  const rec = t => seen.filter(s => s.has(norm(t.concept))).length >= RES_REC;
+  const nr = L.filter(t => t.amount < 0 && !rec(t)), tn = nr.reduce((a, t) => a - t.amount, 0), lim = Math.max(RES_MIN, tn * RES_PCT);
+  const exc = nr.filter(t => -t.amount >= lim).sort((a, b) => a.amount - b.amount);
+  return { ym, G, I, tg: sum(G), ti: sum(I), tn, lim, exc, pm: prev.filter(P => P.length).length };
+}
+/* Mes para el que ofrecer el resumen: el último mes ya terminado con movimientos, si aún no tiene resumen
+ * (los meses anteriores se pueden pedir con «otro mes»).
+ * Avisa de las cuentas que movieron dinero el mes anterior pero no tienen datos de la última parte del mes (falta su extracto). */
+function resPending() {
+  const now = today().slice(0, 7), have = new Set(S.nts.filter(n => n.rep).map(n => n.rep));
+  const ym = [...new Set(txM('').map(t => t.date.slice(0, 7)))].filter(x => x < now).sort().pop();
+  if (!ym || have.has(ym)) return null;
+  const last = id => [...S.tx.filter(t => t.acc === id).map(t => t.date), ...((S.acc.find(a => a.id === id) || {}).snaps || []).map(s => s.d)].sort().pop() || '';
+  const miss = S.acc.filter(a => !isHid(a) && S.tx.some(t => t.acc === a.id && (t.date.startsWith(ym) || t.date.startsWith(ymAdd(ym, -1)))) && last(a.id) < ym + '-20').map(a => a.name);
+  return { ym, miss };
+}
 
 /* Similitud entre conceptos (0 a 1), ignorando números y signos. Se exige ≥ 0,9 para categorizar solo. */
 const lev = (a, b) => { if (a === b) return 0; const m = a.length, n = b.length; if (!m || !n) return Math.max(m, n); let p = Array.from({ length: n + 1 }, (_, j) => j); for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j-1] + 1, p[j-1] + (a[i-1] === b[j-1] ? 0 : 1)); p = c; } return p[n]; };
