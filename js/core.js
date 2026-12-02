@@ -123,8 +123,9 @@ const MSL = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','
 const mesL = ym => MSL[+ym.slice(5, 7) - 1] + ' de ' + ym.slice(0, 4);
 const ymAdd = (ym, k) => { const n = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + k; return Math.floor(n / 12) + '-' + String(n % 12 + 1).padStart(2, '0'); };
 const txM = ym => S.tx.filter(t => t.date.startsWith(ym) && !t.tr && !hidAcc(t.acc));   // sin traspasos ni cuentas ocultas, como el panel
-const median = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
-const RES_PCT = .15, RES_MIN = 50, RES_REC = 3, RES_UP = 1.5, RES_X = 2, NOSUB = 'Sin subcategoría';
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+// RES_YM: meses con movimientos que debe tener el año anterior para usarlo como referencia (si no, se usan los últimos 12 meses)
+const RES_PCT = .15, RES_MIN = 50, RES_REC = 3, RES_UP = 1.5, RES_X = 2, RES_YM = 6, RES_MG = .1, NOSUB = 'Sin subcategoría';
 const cOf = t => t.cat || 'Sin categoría', sOf = t => t.sub || NOSUB;
 function monthSum(ym) {
   const L = txM(ym), prev = Array.from({ length: 12 }, (_, k) => txM(ymAdd(ym, -1 - k)));
@@ -134,19 +135,22 @@ function monthSum(ym) {
     return Object.values(c).map(x => Object.assign(x, { s: Object.values(x.s).sort((a, b) => b.v - a.v) })).sort((a, b) => b.v - a.v);
   };
   const G = agg(-1), I = agg(1), sum = A => A.reduce((a, x) => a + x.v, 0);
-  // Mediana de cada subcategoría de gasto en los 12 meses anteriores; los meses sin gasto en ella (o sin datos) no cuentan
-  G.forEach(c => c.s.forEach(s => { const v = prev.map(P => P.reduce((a, t) => a + (t.amount < 0 && cOf(t) === c.n && sOf(t) === s.n ? -t.amount : 0), 0)).filter(x => x > .005); s.med = median(v); s.nm = v.length; s.hi = s.med != null && s.v > s.med + .005; }));
+  // Referencia: el año anterior completo si tiene al menos RES_YM meses con movimientos; si no, los 12 meses anteriores (o los que haya)
+  const py = +ym.slice(0, 4) - 1, pyM = Array.from({ length: 12 }, (_, k) => txM(py + '-' + String(k + 1).padStart(2, '0')));
+  const useY = pyM.filter(P => P.length).length >= RES_YM, ref = useY ? pyM : prev;
+  // Media mensual de cada subcategoría de gasto en la referencia; los meses sin gasto en ella (o sin datos) no cuentan
+  G.forEach(c => c.s.forEach(s => { const v = ref.map(P => P.reduce((a, t) => a + (t.amount < 0 && cOf(t) === c.n && sOf(t) === s.n ? -t.amount : 0), 0)).filter(x => x > .005); s.avg = mean(v); s.nm = v.length; s.hi = s.avg != null && s.v > s.avg * (1 + RES_MG) + .005; }));   // en rojo solo si supera su media en más de un 10 %
   // Recurrentes: el concepto se repite en al menos 3 de los 12 meses anteriores y el importe es el de siempre
-  // (hasta 1,5 veces su mediana). Un cargo de 450 € con un concepto que suele ser de 45 € no es recurrente. La Previsión no cuenta: es orientativa.
+  // (hasta 1,5 veces su importe medio). Un cargo de 450 € con un concepto que suele ser de 45 € no es recurrente. La Previsión no cuenta: es orientativa.
   const hist = {};
   prev.forEach(P => P.forEach(t => { if (t.amount >= 0) return; const h = hist[norm(t.concept)] = hist[norm(t.concept)] || { m: new Set(), v: [] }; h.m.add(t.date.slice(0, 7)); h.v.push(-t.amount); }));
-  const rec = t => { const h = hist[norm(t.concept)]; return !!h && h.m.size >= RES_REC && -t.amount <= median(h.v) * RES_UP + .005; };
+  const rec = t => { const h = hist[norm(t.concept)]; return !!h && h.m.size >= RES_REC && -t.amount <= mean(h.v) * RES_UP + .005; };
   // Excepcional: cargo no recurrente de RES_MIN € o más que supera el 15 % del gasto no recurrente del mes,
-  // o que por sí solo duplica (o más) lo que se gasta normalmente en todo el mes en su subcategoría (su mediana)
-  const smed = {}; G.forEach(c => c.s.forEach(s => smed[c.n + '|' + s.n] = s.med));
+  // o que por sí solo duplica (o más) lo que se gasta de media en un mes en su subcategoría
+  const smed = {}; G.forEach(c => c.s.forEach(s => smed[c.n + '|' + s.n] = s.avg));
   const nr = L.filter(t => t.amount < 0 && !rec(t)), tn = nr.reduce((a, t) => a - t.amount, 0), lim = tn * RES_PCT;
   const exc = nr.filter(t => { const v = -t.amount, md = smed[cOf(t) + '|' + sOf(t)]; return v >= RES_MIN && (v >= lim || (md != null && v >= md * RES_X - .005)); }).sort((a, b) => a.amount - b.amount);
-  return { ym, G, I, tg: sum(G), ti: sum(I), tn, lim, exc, pm: prev.filter(P => P.length).length };
+  return { ym, G, I, tg: sum(G), ti: sum(I), tn, lim, exc, pm: ref.filter(P => P.length).length, refL: useY ? 'del año ' + py : 'de los 12 meses anteriores' };
 }
 /* Mes para el que ofrecer el resumen: el último mes ya terminado con movimientos, si aún no tiene resumen
  * (los meses anteriores se pueden pedir con «otro mes»).
