@@ -199,17 +199,22 @@ document.addEventListener('visibilitychange', () => {
   else if (!locked && hiddenAt && Date.now() - hiddenAt > DEV.d.lock.min * 60000) lockScreen();
 });
 
-/* ───── Tarjeta de seguridad en Ajustes ───── */
-function secCard() {
-  const d = DEV.d || {}, sync = d.mode === 'sync';
-  return `<div class="cd" id="sec"><h3>Seguridad y sincronización</h3>
-  ${sync ? `<p>Hogar <b>${esc(d.hh.name)}</b> · este dispositivo: <b>${esc(d.deviceName || devName())}</b></p>` : `<p>Modo <b>solo este dispositivo</b>. Los datos están cifrados aquí y no se sincronizan.</p>`}
-  <div class="row"><label class="st" style="margin:0"><input type="checkbox" id="lkc" ${d.lock ? 'checked' : ''} onchange="toggleLock(this.checked)"> Pedir Face ID al abrir</label>${d.lock ? `<label class="st" style="margin:0">bloquear tras <select onchange="DEV.d.lock.min=+this.value;saveDev()">${[1, 5, 15, 60].map(n => `<option value="${n}"${d.lock.min === n ? ' selected' : ''}>${n} min</option>`).join('')}</select> en segundo plano</label>` : ''}</div>
-  ${sync ? `<div id="secx"><p class="st">Cargando miembros y dispositivos…</p></div>
-  <div class="bar"><button class="bt t" onclick="newInvite()">Invitar a alguien</button><button class="bt g" onclick="changeHhPw()">Cambiar contraseña del hogar</button><button class="bt g" onclick="signOutAll()">Cerrar sesión en todos los dispositivos</button></div>`
-  : (SYNC.configured() ? `<div class="bar"><button class="bt t" onclick="AUTH_UP=true;authStep('create')">Crear un hogar con estos datos</button><button class="bt g" onclick="AUTH_UP=false;authStep('join')">Unirme a un hogar</button></div><p class="st">Al unirte a un hogar existente, los datos de este dispositivo se sustituyen por los del hogar (exporta antes una copia si los quieres).</p>` : '')}
-  <div class="bar"><button class="bt d" onclick="wipeAsk()">Borrar los datos de este dispositivo</button></div></div>`;
+/* ───── Ajustes: hogar y sincronización, y seguridad (las secciones las pinta ui.js) ───── */
+const lrow = (js, t, s, ico, cls) => `<button class="lrow${cls ? ' ' + cls : ''}" onclick="${js}">${ico || ''}<span class="lt"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${cls === 'dz' ? '' : `<span class="cv">${ICO.chev}</span>`}</button>`;
+function syncBody() {
+  const d = DEV.d || {};
+  if (d.mode !== 'sync') return `<p class="st" style="margin-top:0">Usas la app <b>solo en este dispositivo</b>: los datos están cifrados aquí y no se sincronizan.</p>${SYNC.configured() ? `<div class="lst">${lrow("AUTH_UP=true;authStep('create')", 'Crear un hogar con estos datos', 'Para usar la app en varios dispositivos o compartirla con tu familia', ICO.cloud)}${lrow("AUTH_UP=false;authStep('join')", 'Unirme a un hogar que ya existe', 'Los datos de este dispositivo se sustituyen por los del hogar: exporta antes una copia si quieres conservarlos', ICO.plus)}</div>` : ''}`;
+  return `<div class="kv"><div><span>Hogar</span><b>${esc(d.hh.name)}</b></div><div><span>Este dispositivo</span><b>${esc(d.deviceName || devName())}</b></div></div>${syncBadge()}
+  ${SYNC.status === 'auth' ? `<p class="hint err">Tu sesión ha caducado: los cambios se guardan aquí pero no se sincronizan.</p><div class="bar"><button class="bt" onclick="relogin()">Iniciar sesión de nuevo</button></div>` : ''}
+  <div class="lst">${lrow('newInvite()', 'Invitar a alguien', 'Código de un solo uso, válido 7 días')}${lrow('secMore()', 'Miembros y dispositivos', 'Quién usa el hogar y desde dónde')}${lrow('changeHhPw()', 'Cambiar la contraseña del hogar', 'Vuelve a cifrar todos los datos')}${lrow('signOutAll()', 'Cerrar sesión en todos los dispositivos', '', '', 'dz')}</div>`;
 }
+function lockBody() {
+  const d = DEV.d || {};
+  return `<div class="lst"><label class="swr"><span class="lt"><b>Pedir Face ID al abrir</b><small>Aunque alguien tenga tu móvil desbloqueado, no podrá ver tus datos.</small></span><input type="checkbox" class="sw" ${d.lock ? 'checked' : ''} onchange="toggleLock(this.checked)"></label>
+  ${d.lock ? `<label class="swr"><span class="lt"><b>Bloquear tras</b><small>Tiempo con la app en segundo plano</small></span><select onchange="DEV.d.lock.min=+this.value;saveDev()">${[1, 5, 15, 60].map(n => `<option value="${n}"${d.lock.min === n ? ' selected' : ''}>${n} min</option>`).join('')}</select></label>` : ''}
+  ${lrow('wipeAsk()', 'Borrar los datos de este dispositivo', d.mode === 'sync' ? 'Los datos siguen en los demás dispositivos del hogar' : 'Se perderán si no tienes una copia de seguridad', '', 'dz')}</div>`;
+}
+function secMore() { modal(`<h3>Miembros y dispositivos</h3><div id="secx"><p class="st">Cargando…</p></div><div class="bar end"><button class="bt" onclick="closeModal()">Cerrar</button></div>`); secLoad(); }
 async function secLoad() {
   const e = $('#secx'); if (!e || !DEV.d || DEV.d.mode !== 'sync') return;
   const sb = SYNC.client(); const { data: ses } = await sb.auth.getSession();

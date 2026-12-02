@@ -5,7 +5,7 @@ App web instalable (PWA) para llevar el balance de gastos e ingresos de un hogar
 - **Sin datos en el código.** Cada instalación empieza vacía.
 - **Cifrado de extremo a extremo.** Los datos se cifran en el dispositivo (AES-256-GCM) con una clave derivada de la contraseña del hogar (PBKDF2, 600.000 iteraciones). El servidor solo guarda texto cifrado.
 - **Dispositivo registrado.** La contraseña del hogar se escribe una vez en cada dispositivo. La clave queda guardada como *no extraíble* y opcionalmente protegida con Face ID.
-- **PDF leído en el móvil.** El extracto no sale del dispositivo.
+- **Extractos leídos en el móvil.** PDF, Excel (.xlsx) o CSV: el archivo no sale del dispositivo.
 - **Hogares independientes.** Cada hogar tiene sus datos y su contraseña. Un amigo puede crear el suyo en la misma app sin ver nada de los demás.
 
 ## Estado
@@ -27,15 +27,13 @@ Publicada en https://l-rero.github.io/gastos/ y conectada al proyecto de Supabas
 ### 3. Instalar en el iPhone
 Abre la dirección en **Safari** y pulsa **Compartir → Añadir a pantalla de inicio**.
 
-## Pasar los datos del prototipo
-En el artefacto de Claude, abre **Cuentas y categorías → Exportar datos**. Después, en la app, ve a **Ajustes → Importar copia** y elige ese archivo.
-
-Las reglas personales del prototipo ya no están en el código. Tras importar, revisa en **Ajustes → Cuentas → Modificar**:
-- qué cuentas no se muestran en el panel;
-- la cantidad *reservada* de la cuenta cuyo saldo incluye ahorros apuntados en otra cuenta.
+## Pasar los datos entre instalaciones
+En **Ajustes → Copia de seguridad**, exporta una copia en un dispositivo (o en el modo local) e impórtala en el otro (o en el hogar en la nube). Al importar puedes unirla a los datos que ya hay o reemplazarlos.
 
 ## Publicar cambios
-Cambia `VERSION` en `sw.js` cada vez que publiques, para que los móviles descarguen la versión nueva.
+La app usa versiones 1.0, 1.1, 1.2… (el salto a 2.0 solo cuando se decida). En cada publicación:
+1. Sube `APP_V` en `js/version.js` y añade sus notas al principio de `NOTES` (se muestran una vez al abrir la app tras actualizarla y quedan en Ajustes → Preferencias).
+2. Cambia `VERSION` en `sw.js` (por ejemplo `gastos-1.1`) para que los móviles descarguen la versión nueva.
 
 ## Seguridad: qué protege y qué no
 | Protegido | No protegido |

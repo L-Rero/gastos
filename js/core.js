@@ -2,7 +2,8 @@
 const MS = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 const CAT0 = [['Alquileres/hipoteca','g',[]],['Gastos fijos','g',['Suscripciones/pagos mensuales','Coche/transporte']],['Gastos suministro','g',['Luz','Gas','Agua','Basuras y otros']],['Compras','g',['Supermercado','Cafés/snacks','Ropa','Compras Internet','Mascotas','Retirada de efectivo']],['Ocio','g',['Cenas','Compras','Otros']],['Ingresos','i',['Salario','Otros ingresos']]].map(([n,t,s])=>({n,t,s}));
 const COL = ['#0A84FF','#BF5AF2','#30D158','#FF9F0A','#FF375F','#64D2FF','#5E5CE6','#FFD60A','#AC8E68','#8E8E93'];
-const blank = () => ({ v:2, acc:[], cats:JSON.parse(JSON.stringify(CAT0)), catsU:0, tx:[], rules:{}, plan:[], nts:[], del:{}, cfg:{ base: today() }, cfgU:0 });
+/* Una instalación nueva empieza vacía: sin cuentas, categorías ni personalizaciones (CAT0 solo se ofrece como sugerencia en Ajustes) */
+const blank = () => ({ v:2, acc:[], cats:[], catsU:0, tx:[], rules:{}, plan:[], nts:[], del:{}, cfg:{ base: today() }, cfgU:0 });
 let S = blank();
 
 const norm = c => String(c||'').toUpperCase().replace(/[0-9\/\-\.\*#]+/g,' ').replace(/\s+/g,' ').trim();
