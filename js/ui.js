@@ -98,7 +98,7 @@ function render() {
   if (V === 'panel') { const L = ryrs(); if (L.length && !L.includes(Y)) Y = L.reduce((b, y) => Math.abs(y - Y) < Math.abs(b - Y) ? y : b); }
   const L = ryrs(), pn = V === 'panel', fr = pn || V === 'plan';
   $('#yrw').hidden = !fr; $('#yb0').disabled = pn && !L.some(y => y < Y); $('#yb1').disabled = pn && !L.some(y => y > Y);
-  $('#yr').textContent = Y;
+  $('#yr').textContent = Y; const hg = $('#hgear'); if (hg) { if (!hg.innerHTML) hg.innerHTML = ICO.gear; hg.hidden = !pn; }
   document.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === V));
   $('#ttl').textContent = { panel: 'Panel', mov: 'Movimientos', imp: 'Añadir', plan: 'Previsión', notas: 'Notas', aj: 'Ajustes' }[V];
   ({ panel: vPanel, mov: vMov, imp: vImp, plan: vPlan, aj: vAj, notas: vNotas })[V]();
@@ -133,12 +133,12 @@ function vPanel() {
   const r = real(Y), I = r.reduce((a, m) => a + m.i, 0), G = r.reduce((a, m) => a + m.g, 0);
   if (!S.acc.length && !S.tx.length) {
     const st = [[S.acc.length, 'Añade tus cuentas', 'Las cuentas de las que vas a subir extractos.', "AJO.add('acc');go('aj')"], [S.cats.length, 'Crea tus categorías', 'Para clasificar gastos e ingresos (hay unas sugeridas).', "AJO.add('cat');go('aj')"], [S.tx.length, 'Sube tu primer extracto', 'En PDF, Excel o CSV. Se lee en este dispositivo.', "go('imp')"]];
-    return M().innerHTML = `<div class="cd emp"><span class="empi">${ICO.chart}</span><h2>Empecemos</h2><p>Tres pasos para ver aquí el resumen de tu año.</p><div class="lst steps">${st.map(([d, t, s, js], i) => `<button class="lrow${d ? ' done' : ''}" onclick="${js}"><span class="stp">${d ? ICO.check : i + 1}</span><span class="lt"><b>${t}</b><small>${s}</small></span><span class="cv">${ICO.chev}</span></button>`).join('')}</div></div>`;
+    { const hg = $("#hgear"); if (hg) hg.hidden = true; } return M().innerHTML = `<div class="cd emp"><span class="empi">${ICO.chart}</span><h2>Empecemos</h2><p>Tres pasos para ver aquí el resumen de tu año.</p><div class="lst steps">${st.map(([d, t, s, js], i) => `<button class="lrow${d ? ' done' : ''}" onclick="${js}"><span class="stp">${d ? ICO.check : i + 1}</span><span class="lt"><b>${t}</b><small>${s}</small></span><span class="cv">${ICO.chev}</span></button>`).join('')}</div></div>`;
   }
   const P = pnP(), C = P.col, sty = P.sty, nm = r.filter(m => m.i || m.g).length;
   const KV = { ing: ['Ingresos del año', eur(I), 'ps'], gas: ['Gastos del año', eur(G), 'ng'], aho: ['Ahorro del año', eur(I - G), I - G < 0 ? 'ng' : ''], pat: ['Patrimonio actual', eur(cur()), ''], tas: ['Tasa de ahorro', I ? Math.round((I - G) / I * 100) + ' %' : '—', I - G < 0 ? 'ng' : ''], med: ['Gasto medio al mes', eur(nm ? G / nm : 0), ''] };
   const ys0 = ryrs(), CH = P.ch.filter(c => c.on);
-  M().innerHTML = `<div class="pnh">${ys0.length > 1 ? `<div class="sg">${ys0.map(y => `<button class="${y === Y ? 'on' : ''}" onclick="Y=${y};render()">${y}</button>`).join('')}</div>` : '<span></span>'}<button class="gear" onclick="pnCfg()" title="Personalizar el panel" aria-label="Personalizar el panel">${ICO.gear}</button></div>
+  M().innerHTML = `${ys0.length > 1 ? `<div class="pnh"><div class="sg">${ys0.map(y => `<button class="${y === Y ? 'on' : ''}" onclick="Y=${y};render()">${y}</button>`).join('')}</div></div>` : ''}
   ${P.kpi.length ? `<div class="kp">${P.kpi.filter(k => KV[k]).map(k => `<div class="cd"><span>${KV[k][0]}</span><b class="${KV[k][2]}">${KV[k][1]}</b></div>`).join('')}</div>` : ''}
   <div class="gr">${CH.map(c => `<div class="cd s${c.w === 12 ? 12 : c.w}"><h3>${CHS[c.id]}</h3>${c.id == 'c3' || c.id == 'c4' ? `<div class="bar" style="margin:0 0 8px">${cpick('f' + c.id, c.id == 'c3' ? F3 : F4, -1, { only: 1, blank: 'Todas las categorías', onch: (c.id == 'c3' ? 'F3' : 'F4') + '=this.value;render()' })}</div>` : ''}${c.id == 'c6' ? `<div class="sg">${[5, 10, 20, 30].map(n => `<button class="${n == H ? 'on' : ''}" onclick="H=${n};render()">${n} años</button>`).join('')}</div>` : ''}<div class="ch"><canvas id="${c.id}"></canvas></div></div>`).join('') || '<div class="cd s12 emp"><p>No hay gráficos visibles. Pulsa el engranaje para elegirlos.</p></div>'}</div>`;
   if (!window.Chart) return toast('No se pudo cargar la librería de gráficos');

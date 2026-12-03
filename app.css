@@ -269,3 +269,10 @@ body.mdo{position:fixed;left:0;right:0;overflow:hidden}
 .md{overscroll-behavior:contain;will-change:transform}.cpp,.tw{overscroll-behavior:contain}
 .mdf{position:sticky;bottom:-20px;z-index:3;margin:16px -20px -20px!important;padding:12px 20px 20px;background:var(--sf);border-top:1px solid var(--ln)}
 .rsm ul.dots{list-style:disc;margin:4px 0 2px;padding-left:20px}.rsm ul.dots li{margin:3px 0}
+
+/* ===== 1.0 · cabecera: hasta arriba de la pantalla, engranaje junto al título y degradado inferior ===== */
+body::before{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
+header{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
+header::after{content:"";position:absolute;left:0;right:0;top:100%;height:24px;background:linear-gradient(var(--bg),transparent);pointer-events:none}
+.tl{display:flex;align-items:center;gap:10px;min-width:0}
+.gear.hg{width:34px;height:34px;margin:0;flex:none}.gear.hg svg{width:19px;height:19px}
